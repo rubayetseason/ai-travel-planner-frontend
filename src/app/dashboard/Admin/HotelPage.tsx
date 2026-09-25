@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Hotel } from "lucide-react";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,42 +21,74 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ApiError } from "@/lib/api/client";
+import { listCities } from "@/lib/api/cities";
+import { createHotel, deleteHotel, listHotels, updateHotel } from "@/lib/api/hotels";
 
-import { hotelCategories, mockCities, mockHotels } from "./_data/mockData";
-import type { HotelCategory, HotelItem } from "./_types/entities";
+import { hotelCategories } from "./_data/mockData";
+import type { City, HotelCategory, HotelItem, Tag } from "./_types/entities";
 import DashboardPageHeader from "./_components/DashboardPageHeader";
 import CrudRowActions from "./_components/CrudRowActions";
 import DeleteConfirmDialog from "./_components/DeleteConfirmDialog";
 import EntityFormDialog from "./_components/EntityFormDialog";
 import SearchableSelect from "./_components/SearchableSelect";
-import { createId } from "./_utils/createId";
+import TagPicker from "./_components/TagPicker";
+import { useCrudResource } from "./_hooks/useCrudResource";
 
 type HotelFormState = {
-  city: string;
+  cityId: string;
   name: string;
   category: HotelCategory;
   price: string;
+  suggestedFor: Tag[];
+  notSuggestedFor: Tag[];
 };
 
 const initialForm: HotelFormState = {
-  city: "",
+  cityId: "",
   name: "",
   category: hotelCategories[0],
   price: "",
+  suggestedFor: [],
+  notSuggestedFor: [],
 };
 
 const HotelPage = () => {
-  const [rows, setRows] = useState<HotelItem[]>(mockHotels);
+  const { rows, isLoading, error, createRow, updateRow, deleteRow } = useCrudResource({
+    list: listHotels,
+    create: createHotel,
+    update: updateHotel,
+    remove: deleteHotel,
+  });
+
+  const [cities, setCities] = useState<City[]>([]);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [activeRow, setActiveRow] = useState<HotelItem | null>(null);
   const [formState, setFormState] = useState<HotelFormState>(initialForm);
   const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    listCities()
+      .then((data) => {
+        if (!cancelled) setCities(data);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load cities.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const cityOptions = useMemo(
-    () => mockCities.map((city) => ({ value: city.name, label: city.name })),
-    []
+    () => cities.map((city) => ({ value: city.id, label: city.name })),
+    [cities]
   );
 
   const resetForm = () => {
@@ -64,7 +97,7 @@ const HotelPage = () => {
   };
 
   const validate = () => {
-    if (!formState.city || !formState.name.trim() || !formState.category || !formState.price) {
+    if (!formState.cityId || !formState.name.trim() || !formState.category || !formState.price) {
       setFormError("All fields are required.");
       return false;
     }
@@ -79,69 +112,167 @@ const HotelPage = () => {
     return true;
   };
 
-  const handleCreate = () => {
+  const buildPayload = () => ({
+    cityId: formState.cityId,
+    name: formState.name.trim(),
+    category: formState.category,
+    price: Number(formState.price),
+    suggestedFor: formState.suggestedFor,
+    notSuggestedFor: formState.notSuggestedFor,
+  });
+
+  const handleCreate = async () => {
     if (!validate()) {
       return;
     }
 
-    const newHotel: HotelItem = {
-      id: createId("hotel"),
-      city: formState.city,
-      name: formState.name.trim(),
-      category: formState.category,
-      price: Number(formState.price),
-    };
-
-    setRows((currentRows) => [newHotel, ...currentRows]);
-    setIsCreateOpen(false);
-    resetForm();
+    setIsSubmitting(true);
+    try {
+      await createRow(buildPayload());
+      toast.success("Hotel created.");
+      setIsCreateOpen(false);
+      resetForm();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to create hotel.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleOpenEdit = (row: HotelItem) => {
     setActiveRow(row);
     setFormState({
-      city: row.city,
+      cityId: row.cityId,
       name: row.name,
       category: row.category,
       price: String(row.price),
+      suggestedFor: row.suggestedFor,
+      notSuggestedFor: row.notSuggestedFor,
     });
     setFormError("");
     setIsEditOpen(true);
   };
 
-  const handleEdit = () => {
+  const handleEdit = async () => {
     if (!activeRow || !validate()) {
       return;
     }
 
-    setRows((currentRows) =>
-      currentRows.map((row) =>
-        row.id === activeRow.id
-          ? {
-              ...row,
-              city: formState.city,
-              name: formState.name.trim(),
-              category: formState.category,
-              price: Number(formState.price),
-            }
-          : row
-      )
-    );
-
-    setIsEditOpen(false);
-    setActiveRow(null);
-    resetForm();
+    setIsSubmitting(true);
+    try {
+      await updateRow(activeRow.id, buildPayload());
+      toast.success("Hotel updated.");
+      setIsEditOpen(false);
+      setActiveRow(null);
+      resetForm();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to update hotel.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!activeRow) {
       return;
     }
 
-    setRows((currentRows) => currentRows.filter((row) => row.id !== activeRow.id));
-    setIsDeleteOpen(false);
-    setActiveRow(null);
+    try {
+      await deleteRow(activeRow.id);
+      toast.success("Hotel deleted.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete hotel.");
+    } finally {
+      setIsDeleteOpen(false);
+      setActiveRow(null);
+    }
   };
+
+  const renderForm = (idPrefix: string) => (
+    <>
+      {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid gap-2">
+          <Label>City</Label>
+          <SearchableSelect
+            value={formState.cityId}
+            onValueChange={(value) =>
+              setFormState((current) => ({ ...current, cityId: value }))
+            }
+            options={cityOptions}
+            placeholder="Select city"
+            searchPlaceholder="Search city"
+            emptyText="No city found"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-name`}>Name</Label>
+          <Input
+            id={`${idPrefix}-name`}
+            value={formState.name}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, name: event.target.value }))
+            }
+            placeholder="Hotel name"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label>Category</Label>
+          <Select
+            value={formState.category}
+            onValueChange={(value) =>
+              setFormState((current) => ({
+                ...current,
+                category: value as HotelCategory,
+              }))
+            }
+          >
+            <SelectTrigger className="bg-white">
+              <SelectValue placeholder="Select category" />
+            </SelectTrigger>
+            <SelectContent>
+              {hotelCategories.map((category) => (
+                <SelectItem key={category} value={category}>
+                  {category}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-price`}>Price</Label>
+          <Input
+            id={`${idPrefix}-price`}
+            type="number"
+            min={1}
+            value={formState.price}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, price: event.target.value }))
+            }
+            placeholder="Price in USD"
+          />
+        </div>
+      </div>
+
+      <TagPicker
+        label="Suggested for"
+        value={formState.suggestedFor}
+        exclude={formState.notSuggestedFor}
+        onChange={(tags) => setFormState((current) => ({ ...current, suggestedFor: tags }))}
+      />
+
+      <TagPicker
+        label="Not suggested for"
+        value={formState.notSuggestedFor}
+        exclude={formState.suggestedFor}
+        onChange={(tags) => setFormState((current) => ({ ...current, notSuggestedFor: tags }))}
+      />
+    </>
+  );
 
   return (
     <div className="space-y-5 font-raleway">
@@ -158,6 +289,12 @@ const HotelPage = () => {
         iconColorClass="bg-gradient-to-br from-emerald-500 to-teal-600"
       />
 
+      {error && (
+        <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700">
+          {error}
+        </p>
+      )}
+
       <Card className="overflow-hidden border-emerald-200/70 bg-white/90 shadow-sm">
         <CardContent className="p-0">
           <Table>
@@ -167,14 +304,21 @@ const HotelPage = () => {
                 <TableHead>Name</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead>Price</TableHead>
+                <TableHead>Tags</TableHead>
                 <TableHead className="pr-4 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
 
             <TableBody>
-              {rows.length === 0 ? (
+              {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="h-24 text-center">
+                  <TableCell colSpan={6} className="h-24 text-center">
+                    Loading hotels...
+                  </TableCell>
+                </TableRow>
+              ) : rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="h-24 text-center">
                     No hotels available.
                   </TableCell>
                 </TableRow>
@@ -187,6 +331,15 @@ const HotelPage = () => {
                       <Badge variant="secondary">{row.category}</Badge>
                     </TableCell>
                     <TableCell>${row.price}</TableCell>
+                    <TableCell className="max-w-[220px]">
+                      <div className="flex flex-wrap gap-1">
+                        {row.suggestedFor.map((tag) => (
+                          <Badge key={tag} variant="success" className="capitalize">
+                            {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    </TableCell>
                     <TableCell className="pr-4">
                       <CrudRowActions
                         onEdit={() => handleOpenEdit(row)}
@@ -218,74 +371,9 @@ const HotelPage = () => {
         description="Add a hotel record for a selected city."
         submitLabel="Create"
         onSubmit={handleCreate}
+        isSubmitDisabled={isSubmitting}
       >
-        {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="grid gap-2">
-            <Label>City</Label>
-            <SearchableSelect
-              value={formState.city}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, city: value }))
-              }
-              options={cityOptions}
-              placeholder="Select city"
-              searchPlaceholder="Search city"
-              emptyText="No city found"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="hotel-create-name">Name</Label>
-            <Input
-              id="hotel-create-name"
-              value={formState.name}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, name: event.target.value }))
-              }
-              placeholder="Hotel name"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Category</Label>
-            <Select
-              value={formState.category}
-              onValueChange={(value) =>
-                setFormState((current) => ({
-                  ...current,
-                  category: value as HotelCategory,
-                }))
-              }
-            >
-              <SelectTrigger className="bg-white">
-                <SelectValue placeholder="Select category" />
-              </SelectTrigger>
-              <SelectContent>
-                {hotelCategories.map((category) => (
-                  <SelectItem key={category} value={category}>
-                    {category}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="hotel-create-price">Price</Label>
-            <Input
-              id="hotel-create-price"
-              type="number"
-              min={1}
-              value={formState.price}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, price: event.target.value }))
-              }
-              placeholder="Price in USD"
-            />
-          </div>
-        </div>
+        {renderForm("hotel-create")}
       </EntityFormDialog>
 
       <EntityFormDialog
@@ -301,74 +389,9 @@ const HotelPage = () => {
         description="Update hotel details."
         submitLabel="Save Changes"
         onSubmit={handleEdit}
+        isSubmitDisabled={isSubmitting}
       >
-        {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="grid gap-2">
-            <Label>City</Label>
-            <SearchableSelect
-              value={formState.city}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, city: value }))
-              }
-              options={cityOptions}
-              placeholder="Select city"
-              searchPlaceholder="Search city"
-              emptyText="No city found"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="hotel-edit-name">Name</Label>
-            <Input
-              id="hotel-edit-name"
-              value={formState.name}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, name: event.target.value }))
-              }
-              placeholder="Hotel name"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Category</Label>
-            <Select
-              value={formState.category}
-              onValueChange={(value) =>
-                setFormState((current) => ({
-                  ...current,
-                  category: value as HotelCategory,
-                }))
-              }
-            >
-              <SelectTrigger className="bg-white">
-                <SelectValue placeholder="Select category" />
-              </SelectTrigger>
-              <SelectContent>
-                {hotelCategories.map((category) => (
-                  <SelectItem key={category} value={category}>
-                    {category}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="hotel-edit-price">Price</Label>
-            <Input
-              id="hotel-edit-price"
-              type="number"
-              min={1}
-              value={formState.price}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, price: event.target.value }))
-              }
-              placeholder="Price in USD"
-            />
-          </div>
-        </div>
+        {renderForm("hotel-edit")}
       </EntityFormDialog>
 
       <DeleteConfirmDialog

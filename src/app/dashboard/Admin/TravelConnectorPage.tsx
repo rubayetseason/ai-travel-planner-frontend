@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Route } from "lucide-react";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,30 +21,34 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-
+import { ApiError } from "@/lib/api/client";
+import { listCities } from "@/lib/api/cities";
 import {
-  mockCities,
-  mockTravelConnectors,
-  travelModes,
-} from "./_data/mockData";
-import type { TravelConnector, TravelMode } from "./_types/entities";
+  createTravelConnector,
+  deleteTravelConnector,
+  listTravelConnectors,
+  updateTravelConnector,
+} from "@/lib/api/travelConnectors";
+
+import { travelModes } from "./_data/mockData";
+import type { City, TravelConnector, TravelMode } from "./_types/entities";
 import DashboardPageHeader from "./_components/DashboardPageHeader";
 import CrudRowActions from "./_components/CrudRowActions";
 import DeleteConfirmDialog from "./_components/DeleteConfirmDialog";
 import EntityFormDialog from "./_components/EntityFormDialog";
 import SearchableSelect from "./_components/SearchableSelect";
-import { createId } from "./_utils/createId";
+import { useCrudResource } from "./_hooks/useCrudResource";
 
 type TravelConnectorFormState = {
-  city1: string;
-  city2: string;
+  city1Id: string;
+  city2Id: string;
   mode: TravelMode;
   timeInMinutes: string;
 };
 
 const initialForm: TravelConnectorFormState = {
-  city1: "",
-  city2: "",
+  city1Id: "",
+  city2Id: "",
   mode: travelModes[0],
   timeInMinutes: "",
 };
@@ -57,17 +62,41 @@ const modeBadgeMap: Record<TravelMode, "default" | "secondary" | "outline" | "su
 };
 
 const TravelConnectorPage = () => {
-  const [rows, setRows] = useState<TravelConnector[]>(mockTravelConnectors);
+  const { rows, isLoading, error, createRow, updateRow, deleteRow } = useCrudResource({
+    list: listTravelConnectors,
+    create: createTravelConnector,
+    update: updateTravelConnector,
+    remove: deleteTravelConnector,
+  });
+
+  const [cities, setCities] = useState<City[]>([]);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [activeRow, setActiveRow] = useState<TravelConnector | null>(null);
   const [formState, setFormState] = useState<TravelConnectorFormState>(initialForm);
   const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    listCities()
+      .then((data) => {
+        if (!cancelled) setCities(data);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load cities.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const cityOptions = useMemo(
-    () => mockCities.map((city) => ({ value: city.name, label: city.name })),
-    []
+    () => cities.map((city) => ({ value: city.id, label: city.name })),
+    [cities]
   );
 
   const resetForm = () => {
@@ -76,12 +105,12 @@ const TravelConnectorPage = () => {
   };
 
   const validate = () => {
-    if (!formState.city1 || !formState.city2 || !formState.mode || !formState.timeInMinutes) {
+    if (!formState.city1Id || !formState.city2Id || !formState.mode || !formState.timeInMinutes) {
       setFormError("All fields are required.");
       return false;
     }
 
-    if (formState.city1 === formState.city2) {
+    if (formState.city1Id === formState.city2Id) {
       setFormError("City 1 and City 2 must be different.");
       return false;
     }
@@ -96,29 +125,36 @@ const TravelConnectorPage = () => {
     return true;
   };
 
-  const handleCreate = () => {
+  const buildPayload = () => ({
+    city1Id: formState.city1Id,
+    city2Id: formState.city2Id,
+    mode: formState.mode,
+    timeInMinutes: Number(formState.timeInMinutes),
+  });
+
+  const handleCreate = async () => {
     if (!validate()) {
       return;
     }
 
-    const newConnector: TravelConnector = {
-      id: createId("travel-connector"),
-      city1: formState.city1,
-      city2: formState.city2,
-      mode: formState.mode,
-      timeInMinutes: Number(formState.timeInMinutes),
-    };
-
-    setRows((currentRows) => [newConnector, ...currentRows]);
-    setIsCreateOpen(false);
-    resetForm();
+    setIsSubmitting(true);
+    try {
+      await createRow(buildPayload());
+      toast.success("Travel connector created.");
+      setIsCreateOpen(false);
+      resetForm();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to create connector.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleOpenEdit = (row: TravelConnector) => {
     setActiveRow(row);
     setFormState({
-      city1: row.city1,
-      city2: row.city2,
+      city1Id: row.city1Id,
+      city2Id: row.city2Id,
       mode: row.mode,
       timeInMinutes: String(row.timeInMinutes),
     });
@@ -126,39 +162,111 @@ const TravelConnectorPage = () => {
     setIsEditOpen(true);
   };
 
-  const handleEdit = () => {
+  const handleEdit = async () => {
     if (!activeRow || !validate()) {
       return;
     }
 
-    setRows((currentRows) =>
-      currentRows.map((row) =>
-        row.id === activeRow.id
-          ? {
-              ...row,
-              city1: formState.city1,
-              city2: formState.city2,
-              mode: formState.mode,
-              timeInMinutes: Number(formState.timeInMinutes),
-            }
-          : row
-      )
-    );
-
-    setIsEditOpen(false);
-    setActiveRow(null);
-    resetForm();
+    setIsSubmitting(true);
+    try {
+      await updateRow(activeRow.id, buildPayload());
+      toast.success("Travel connector updated.");
+      setIsEditOpen(false);
+      setActiveRow(null);
+      resetForm();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to update connector.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!activeRow) {
       return;
     }
 
-    setRows((currentRows) => currentRows.filter((row) => row.id !== activeRow.id));
-    setIsDeleteOpen(false);
-    setActiveRow(null);
+    try {
+      await deleteRow(activeRow.id);
+      toast.success("Travel connector deleted.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete connector.");
+    } finally {
+      setIsDeleteOpen(false);
+      setActiveRow(null);
+    }
   };
+
+  const renderForm = (idPrefix: string) => (
+    <>
+      {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid gap-2">
+          <Label>City 1</Label>
+          <SearchableSelect
+            value={formState.city1Id}
+            onValueChange={(value) =>
+              setFormState((current) => ({ ...current, city1Id: value }))
+            }
+            options={cityOptions}
+            placeholder="Select city 1"
+            searchPlaceholder="Search city"
+            emptyText="No city found"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label>City 2</Label>
+          <SearchableSelect
+            value={formState.city2Id}
+            onValueChange={(value) =>
+              setFormState((current) => ({ ...current, city2Id: value }))
+            }
+            options={cityOptions}
+            placeholder="Select city 2"
+            searchPlaceholder="Search city"
+            emptyText="No city found"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label>Mode</Label>
+          <Select
+            value={formState.mode}
+            onValueChange={(value) =>
+              setFormState((current) => ({ ...current, mode: value as TravelMode }))
+            }
+          >
+            <SelectTrigger className="bg-white">
+              <SelectValue placeholder="Select mode" />
+            </SelectTrigger>
+            <SelectContent>
+              {travelModes.map((mode) => (
+                <SelectItem key={mode} value={mode}>
+                  {mode}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-time`}>Time in minutes</Label>
+          <Input
+            id={`${idPrefix}-time`}
+            type="number"
+            min={1}
+            value={formState.timeInMinutes}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, timeInMinutes: event.target.value }))
+            }
+            placeholder="e.g. 60"
+          />
+        </div>
+      </div>
+    </>
+  );
 
   return (
     <div className="space-y-5 font-raleway">
@@ -175,6 +283,12 @@ const TravelConnectorPage = () => {
         iconColorClass="bg-gradient-to-br from-indigo-500 to-violet-600"
       />
 
+      {error && (
+        <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700">
+          {error}
+        </p>
+      )}
+
       <Card className="overflow-hidden border-indigo-200/70 bg-white/90 shadow-sm">
         <CardContent className="p-0">
           <Table>
@@ -189,7 +303,13 @@ const TravelConnectorPage = () => {
             </TableHeader>
 
             <TableBody>
-              {rows.length === 0 ? (
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-24 text-center">
+                    Loading travel connectors...
+                  </TableCell>
+                </TableRow>
+              ) : rows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="h-24 text-center">
                     No travel connectors available.
@@ -235,73 +355,9 @@ const TravelConnectorPage = () => {
         description="Add a city-to-city travel connection."
         submitLabel="Create"
         onSubmit={handleCreate}
+        isSubmitDisabled={isSubmitting}
       >
-        {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="grid gap-2">
-            <Label>City 1</Label>
-            <SearchableSelect
-              value={formState.city1}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, city1: value }))
-              }
-              options={cityOptions}
-              placeholder="Select city 1"
-              searchPlaceholder="Search city"
-              emptyText="No city found"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>City 2</Label>
-            <SearchableSelect
-              value={formState.city2}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, city2: value }))
-              }
-              options={cityOptions}
-              placeholder="Select city 2"
-              searchPlaceholder="Search city"
-              emptyText="No city found"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Mode</Label>
-            <Select
-              value={formState.mode}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, mode: value as TravelMode }))
-              }
-            >
-              <SelectTrigger className="bg-white">
-                <SelectValue placeholder="Select mode" />
-              </SelectTrigger>
-              <SelectContent>
-                {travelModes.map((mode) => (
-                  <SelectItem key={mode} value={mode}>
-                    {mode}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="travel-connector-time">Time in minutes</Label>
-            <Input
-              id="travel-connector-time"
-              type="number"
-              min={1}
-              value={formState.timeInMinutes}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, timeInMinutes: event.target.value }))
-              }
-              placeholder="e.g. 60"
-            />
-          </div>
-        </div>
+        {renderForm("travel-connector-create")}
       </EntityFormDialog>
 
       <EntityFormDialog
@@ -317,73 +373,9 @@ const TravelConnectorPage = () => {
         description="Update city connection details."
         submitLabel="Save Changes"
         onSubmit={handleEdit}
+        isSubmitDisabled={isSubmitting}
       >
-        {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="grid gap-2">
-            <Label>City 1</Label>
-            <SearchableSelect
-              value={formState.city1}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, city1: value }))
-              }
-              options={cityOptions}
-              placeholder="Select city 1"
-              searchPlaceholder="Search city"
-              emptyText="No city found"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>City 2</Label>
-            <SearchableSelect
-              value={formState.city2}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, city2: value }))
-              }
-              options={cityOptions}
-              placeholder="Select city 2"
-              searchPlaceholder="Search city"
-              emptyText="No city found"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Mode</Label>
-            <Select
-              value={formState.mode}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, mode: value as TravelMode }))
-              }
-            >
-              <SelectTrigger className="bg-white">
-                <SelectValue placeholder="Select mode" />
-              </SelectTrigger>
-              <SelectContent>
-                {travelModes.map((mode) => (
-                  <SelectItem key={mode} value={mode}>
-                    {mode}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="travel-connector-time-edit">Time in minutes</Label>
-            <Input
-              id="travel-connector-time-edit"
-              type="number"
-              min={1}
-              value={formState.timeInMinutes}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, timeInMinutes: event.target.value }))
-              }
-              placeholder="e.g. 60"
-            />
-          </div>
-        </div>
+        {renderForm("travel-connector-edit")}
       </EntityFormDialog>
 
       <DeleteConfirmDialog

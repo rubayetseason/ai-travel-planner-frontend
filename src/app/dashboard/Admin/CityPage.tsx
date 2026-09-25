@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Building2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -13,14 +14,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ApiError } from "@/lib/api/client";
+import { createCity, deleteCity, listCities, updateCity } from "@/lib/api/cities";
 
-import { mockCities } from "./_data/mockData";
 import type { City } from "./_types/entities";
 import DashboardPageHeader from "./_components/DashboardPageHeader";
 import CrudRowActions from "./_components/CrudRowActions";
 import DeleteConfirmDialog from "./_components/DeleteConfirmDialog";
 import EntityFormDialog from "./_components/EntityFormDialog";
-import { createId } from "./_utils/createId";
+import { useCrudResource } from "./_hooks/useCrudResource";
 
 type CityFormState = {
   name: string;
@@ -33,13 +35,20 @@ const initialForm: CityFormState = {
 };
 
 const CityPage = () => {
-  const [rows, setRows] = useState<City[]>(mockCities);
+  const { rows, isLoading, error, createRow, updateRow, deleteRow } = useCrudResource({
+    list: listCities,
+    create: createCity,
+    update: updateCity,
+    remove: deleteCity,
+  });
+
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [activeRow, setActiveRow] = useState<City | null>(null);
   const [formState, setFormState] = useState<CityFormState>(initialForm);
   const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const resetForm = () => {
     setFormState(initialForm);
@@ -56,20 +65,22 @@ const CityPage = () => {
     return true;
   };
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!validateForm()) {
       return;
     }
 
-    const newCity: City = {
-      id: createId("city"),
-      name: formState.name.trim(),
-      descp: formState.descp.trim(),
-    };
-
-    setRows((currentRows) => [newCity, ...currentRows]);
-    setIsCreateOpen(false);
-    resetForm();
+    setIsSubmitting(true);
+    try {
+      await createRow({ name: formState.name.trim(), descp: formState.descp.trim() });
+      toast.success("City created.");
+      setIsCreateOpen(false);
+      resetForm();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to create city.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleOpenEdit = (row: City) => {
@@ -82,36 +93,42 @@ const CityPage = () => {
     setIsEditOpen(true);
   };
 
-  const handleEdit = () => {
+  const handleEdit = async () => {
     if (!activeRow || !validateForm()) {
       return;
     }
 
-    setRows((currentRows) =>
-      currentRows.map((row) =>
-        row.id === activeRow.id
-          ? {
-              ...row,
-              name: formState.name.trim(),
-              descp: formState.descp.trim(),
-            }
-          : row
-      )
-    );
-
-    setIsEditOpen(false);
-    setActiveRow(null);
-    resetForm();
+    setIsSubmitting(true);
+    try {
+      await updateRow(activeRow.id, {
+        name: formState.name.trim(),
+        descp: formState.descp.trim(),
+      });
+      toast.success("City updated.");
+      setIsEditOpen(false);
+      setActiveRow(null);
+      resetForm();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to update city.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!activeRow) {
       return;
     }
 
-    setRows((currentRows) => currentRows.filter((row) => row.id !== activeRow.id));
-    setIsDeleteOpen(false);
-    setActiveRow(null);
+    try {
+      await deleteRow(activeRow.id);
+      toast.success("City deleted.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete city.");
+    } finally {
+      setIsDeleteOpen(false);
+      setActiveRow(null);
+    }
   };
 
   return (
@@ -129,6 +146,12 @@ const CityPage = () => {
         iconColorClass="bg-gradient-to-br from-cyan-500 to-blue-600"
       />
 
+      {error && (
+        <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700">
+          {error}
+        </p>
+      )}
+
       <Card className="overflow-hidden border-sky-200/70 bg-white/90 shadow-sm">
         <CardContent className="p-0">
           <Table>
@@ -141,7 +164,13 @@ const CityPage = () => {
             </TableHeader>
 
             <TableBody>
-              {rows.length === 0 ? (
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={3} className="h-24 text-center">
+                    Loading cities...
+                  </TableCell>
+                </TableRow>
+              ) : rows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={3} className="h-24 text-center">
                     No city records found.
@@ -185,6 +214,7 @@ const CityPage = () => {
         description="Add a new city with a short description."
         submitLabel="Create"
         onSubmit={handleCreate}
+        isSubmitDisabled={isSubmitting}
       >
         {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
 
@@ -227,6 +257,7 @@ const CityPage = () => {
         description="Update city details."
         submitLabel="Save Changes"
         onSubmit={handleEdit}
+        isSubmitDisabled={isSubmitting}
       >
         {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
 

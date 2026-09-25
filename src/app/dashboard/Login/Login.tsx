@@ -2,8 +2,9 @@ import { useState } from "react";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 import {
   Form,
@@ -16,6 +17,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { routesList } from "@/constants/routeList";
+import { ApiError } from "@/lib/api/client";
+import { login } from "@/lib/auth";
 
 /* -------------------- Schema -------------------- */
 const loginSchema = z.object({
@@ -30,6 +33,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
   const form = useForm<LoginFormValues>({
@@ -40,10 +44,17 @@ const Login = () => {
     },
   });
 
-  const onSubmit = (values: LoginFormValues) => {
-    console.log("Email:", values.email);
-    console.log("Password:", values.password);
-    navigate(routesList.system);
+  const onSubmit = async (values: LoginFormValues) => {
+    setIsSubmitting(true);
+    try {
+      await login(values.email, values.password);
+      toast.success("Welcome back!");
+      navigate(routesList.dashboard);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Login failed.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -138,7 +149,8 @@ const Login = () => {
               />
 
               {/* Submit */}
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={isSubmitting}>
+                {isSubmitting && <Loader2 className="mr-2 size-4 animate-spin" />}
                 Login
               </Button>
             </form>

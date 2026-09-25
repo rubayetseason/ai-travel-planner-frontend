@@ -19,9 +19,10 @@ const messages = [
 
 const AiLoader = () => {
   const [index, setIndex] = useState(0);
-  const [visible, setVisible] = useState(true);
 
-  // Rotate text every 2 seconds
+  // Rotate text every 1.5 seconds. Visibility is fully parent-controlled
+  // now (the results page only mounts this while status === 'connecting')
+  // — there is no internal auto-hide timer.
   useEffect(() => {
     const messageInterval = setInterval(() => {
       setIndex((prev) => (prev + 1) % messages.length);
@@ -29,17 +30,6 @@ const AiLoader = () => {
 
     return () => clearInterval(messageInterval);
   }, []);
-
-  // Hide the loader after 5 seconds
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setVisible(false);
-    }, 15 * 1000);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (!visible) return null;
 
   return (
     <div className="fixed top-0 left-0 z-50 flex h-dvh w-dvw items-center justify-center bg-black px-4 text-white font-raleway">

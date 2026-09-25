@@ -4,6 +4,7 @@ import {
   Link2,
   MapPinned,
   Route,
+  UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
 
@@ -40,5 +41,10 @@ export const dashboardNavItems: DashboardNavItem[] = [
     title: "Attraction Connector",
     path: routesList.dashboardAttractionConnector,
     icon: Link2,
+  },
+  {
+    title: "Restaurant",
+    path: routesList.dashboardRestaurant,
+    icon: UtensilsCrossed,
   },
 ];

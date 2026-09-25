@@ -10,6 +10,7 @@ import { routesList } from "@/constants/routeList";
 import BaseLayout from "@/layouts/BaseLayout";
 import BaseLoader from "@/components/loaders/BaseLoader";
 import NotFoundPage from "@/components/common/NotFoundPage";
+import { AuthRoute, ProtectedRoute } from "./RouteGuards";
 
 // auth pages
 const LoginPage = lazy(() => import("../app/dashboard/Login/Login"));
@@ -34,6 +35,7 @@ const AttractionPage = lazy(
 const AttractionConnectorPage = lazy(
   () => import("../app/dashboard/Admin/AttractionConnectorPage")
 );
+const RestaurantPage = lazy(() => import("../app/dashboard/Admin/RestaurantPage"));
 
 export default function Routes() {
   const router = createBrowserRouter(
@@ -43,9 +45,11 @@ export default function Routes() {
         <Route
           path={routesList.auth}
           element={
-            <Suspense fallback={<BaseLoader />}>
-              <LoginPage />
-            </Suspense>
+            <AuthRoute>
+              <Suspense fallback={<BaseLoader />}>
+                <LoginPage />
+              </Suspense>
+            </AuthRoute>
           }
         />
         <Route
@@ -55,9 +59,11 @@ export default function Routes() {
         <Route
           path={routesList.register}
           element={
-            <Suspense fallback={<BaseLoader />}>
-              <RegisterPage />
-            </Suspense>
+            <AuthRoute>
+              <Suspense fallback={<BaseLoader />}>
+                <RegisterPage />
+              </Suspense>
+            </AuthRoute>
           }
         />
 
@@ -84,59 +90,69 @@ export default function Routes() {
           />
         </Route>
 
-        {/* ---------- Admin routes ---------- */}
-        <Route
-          path={routesList.dashboard}
-          element={
-            <Suspense fallback={<BaseLoader />}>
-              <DashboardLayout />
-            </Suspense>
-          }
-        >
+        {/* ---------- Admin routes (auth required) ---------- */}
+        <Route element={<ProtectedRoute />}>
           <Route
-            index
-            element={<Navigate to={routesList.dashboardCity} replace />}
-          />
-          <Route
-            path="city"
+            path={routesList.dashboard}
             element={
               <Suspense fallback={<BaseLoader />}>
-                <CityPage />
+                <DashboardLayout />
               </Suspense>
             }
-          />
-          <Route
-            path="travel-connector"
-            element={
-              <Suspense fallback={<BaseLoader />}>
-                <TravelConnectorPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="hotel"
-            element={
-              <Suspense fallback={<BaseLoader />}>
-                <HotelPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="attraction"
-            element={
-              <Suspense fallback={<BaseLoader />}>
-                <AttractionPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="attraction-connector"
-            element={
-              <Suspense fallback={<BaseLoader />}>
-                <AttractionConnectorPage />
-              </Suspense>
-            }
-          />
+          >
+            <Route
+              index
+              element={<Navigate to={routesList.dashboardCity} replace />}
+            />
+            <Route
+              path="city"
+              element={
+                <Suspense fallback={<BaseLoader />}>
+                  <CityPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="travel-connector"
+              element={
+                <Suspense fallback={<BaseLoader />}>
+                  <TravelConnectorPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="hotel"
+              element={
+                <Suspense fallback={<BaseLoader />}>
+                  <HotelPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="attraction"
+              element={
+                <Suspense fallback={<BaseLoader />}>
+                  <AttractionPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="attraction-connector"
+              element={
+                <Suspense fallback={<BaseLoader />}>
+                  <AttractionConnectorPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="restaurant"
+              element={
+                <Suspense fallback={<BaseLoader />}>
+                  <RestaurantPage />
+                </Suspense>
+              }
+            />
+          </Route>
         </Route>
 
         {/* ---------- Catch-all route ---------- */}

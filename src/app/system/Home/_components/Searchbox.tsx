@@ -3,11 +3,10 @@ import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { format } from "date-fns";
-import { CalendarIcon, Leaf, Mountain, Ship, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import {
   Form,
   FormControl,
@@ -17,11 +16,6 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -29,99 +23,101 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { routesList } from "@/constants/routeList";
-import { cn } from "@/lib/utils";
+import { listCities } from "@/lib/api/cities";
+import type { City } from "@/app/dashboard/Admin/_types/entities";
+import type { SearchResultLocationState } from "../../SearchResult/_types/itinerary";
 
-const dateRangeSchema = z
-  .object({
-    from: z.union([z.date(), z.undefined()]),
-    to: z.union([z.date(), z.undefined()]),
-  })
-  .refine((value) => Boolean(value.from && value.to), {
-    message: "Select both start and end dates",
-  })
-  .refine((value) => {
-    if (!value.from || !value.to) {
-      return true;
-    }
+// Reason/budget literals are fixed by the backend's deterministic
+// intent-mapping table — note the literal space in "city life".
+const reasonOptions: { label: string; value: "nature" | "history" | "city life" | "romantic" }[] = [
+  { label: "Nature", value: "nature" },
+  { label: "History", value: "history" },
+  { label: "City Life", value: "city life" },
+  { label: "Romantic", value: "romantic" },
+];
 
-    return value.to > value.from;
-  }, {
-    message: "End date must be after start date",
-  });
+const budgetOptions: { label: string; value: "budget" | "premium" | "luxury" }[] = [
+  { label: "Budget", value: "budget" },
+  { label: "Premium", value: "premium" },
+  { label: "Luxury", value: "luxury" },
+];
 
 const formSchema = z
   .object({
-    from: z.string().min(1, "From location is required"),
-    to: z.string().min(1, "Destination is required"),
-    date: dateRangeSchema,
-    travellers: z
+    startCityId: z.string().min(1, "Start city is required"),
+    destinationCityId: z.string().min(1, "Destination is required"),
+    days: z
       .number()
-      .int("Traveller count must be a whole number")
-      .min(1, "At least 1 traveller is required")
-      .max(20, "Maximum 20 travellers are allowed"),
-    purpose: z.string().min(1, "Purpose is required"),
+      .int("Days must be a whole number")
+      .min(1, "At least 1 day is required")
+      .max(30, "Maximum 30 days are allowed"),
+    reason: z.enum(["nature", "history", "city life", "romantic"]),
+    budget: z.enum(["budget", "premium", "luxury"]),
+    adults: z
+      .number()
+      .int("Adults must be a whole number")
+      .min(1, "At least 1 adult is required"),
+    infants: z
+      .number()
+      .int("Infants must be a whole number")
+      .min(0, "Infants cannot be negative"),
   })
-  .refine((data) => data.from !== data.to, {
+  .refine((data) => data.startCityId !== data.destinationCityId, {
     message: "Destination must be different from origin",
-    path: ["to"],
+    path: ["destinationCityId"],
   });
 
 export type SearchFormValues = z.infer<typeof formSchema>;
 
-const locationOptions = [
-  "Dhaka",
-  "Cox's Bazar",
-  "Sylhet",
-  "Bandarban",
-  "Rangamati",
-];
-
-const purposeOptions = [
-  { label: "Honeymoon", value: "honeymoon" },
-  { label: "Family Vacation", value: "family" },
-  { label: "Business Trip", value: "business" },
-  { label: "Adventure", value: "adventure" },
-];
-
 const Searchbox = () => {
   const navigate = useNavigate();
-  const [openDate, setOpenDate] = useState(false);
-  const [calendarMonths, setCalendarMonths] = useState(1);
+  const [cities, setCities] = useState<City[]>([]);
 
   useEffect(() => {
-    const setMonths = () => {
-      setCalendarMonths(window.innerWidth >= 1280 ? 2 : 1);
+    let cancelled = false;
+
+    listCities()
+      .then((data) => {
+        if (!cancelled) setCities(data);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load cities.");
+      });
+
+    return () => {
+      cancelled = true;
     };
-
-    setMonths();
-    window.addEventListener("resize", setMonths);
-
-    return () => window.removeEventListener("resize", setMonths);
   }, []);
+
+  const cityMap = useMemo(() => new Map(cities.map((city) => [city.id, city.name])), [cities]);
 
   const form = useForm<SearchFormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      from: "",
-      to: "",
-      date: {
-        from: undefined,
-        to: undefined,
-      },
-      travellers: 1,
-      purpose: "",
+      startCityId: "",
+      destinationCityId: "",
+      days: 3,
+      reason: undefined,
+      budget: undefined,
+      adults: 1,
+      infants: 0,
     },
   });
 
-  const currentDate = useMemo(() => {
-    const date = new Date();
-    date.setHours(0, 0, 0, 0);
-    return date;
-  }, []);
-
   function onSubmit(values: SearchFormValues) {
-    console.log(values);
-    navigate(routesList.searchResult);
+    const startCityName = cityMap.get(values.startCityId) ?? "";
+    const destinationCityName = cityMap.get(values.destinationCityId) ?? "";
+
+    // Submit navigates immediately with no pre-fetch — the SSE connection
+    // opens on the results page itself so the user watches the agent run
+    // live instead of waiting behind a spinner here.
+    const state: SearchResultLocationState = {
+      payload: values,
+      startCityName,
+      destinationCityName,
+    };
+
+    navigate(routesList.searchResult, { state });
   }
 
   return (
@@ -133,10 +129,10 @@ const Searchbox = () => {
       <div className="w-full rounded-xl border border-white/30 bg-white/40 shadow-xl backdrop-blur-lg sm:rounded-2xl">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="p-4 sm:p-6 lg:p-8">
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-6 lg:items-end">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <FormField
                 control={form.control}
-                name="from"
+                name="startCityId"
                 render={({ field }) => (
                   <FormItem className="w-full">
                     <label className="m-0 p-0 text-sm font-semibold text-white">
@@ -149,9 +145,9 @@ const Searchbox = () => {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {locationOptions.map((location) => (
-                          <SelectItem key={`from-${location}`} value={location}>
-                            {location}
+                        {cities.map((city) => (
+                          <SelectItem key={`from-${city.id}`} value={city.id}>
+                            {city.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -163,7 +159,7 @@ const Searchbox = () => {
 
               <FormField
                 control={form.control}
-                name="to"
+                name="destinationCityId"
                 render={({ field }) => (
                   <FormItem className="w-full">
                     <label className="m-0 p-0 text-sm font-semibold text-white">
@@ -176,9 +172,9 @@ const Searchbox = () => {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {locationOptions.map((location) => (
-                          <SelectItem key={`to-${location}`} value={location}>
-                            {location}
+                        {cities.map((city) => (
+                          <SelectItem key={`to-${city.id}`} value={city.id}>
+                            {city.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -190,64 +186,22 @@ const Searchbox = () => {
 
               <FormField
                 control={form.control}
-                name="date"
+                name="days"
                 render={({ field }) => (
-                  <FormItem className="w-full lg:col-span-2">
-                    <p className="text-sm font-semibold text-white">Travel Dates</p>
-                    <Popover open={openDate} onOpenChange={setOpenDate}>
-                      <PopoverTrigger asChild>
-                        <FormControl>
-                          <Button
-                            variant="outline"
-                            className={cn(
-                              "h-11 w-full justify-start gap-2 overflow-hidden border bg-white px-3 text-left text-black",
-                              !field.value?.from && "text-muted-foreground"
-                            )}
-                          >
-                            <CalendarIcon className="h-4 w-4 shrink-0 text-black/70" />
-                            {field.value?.from ? (
-                              field.value.to ? (
-                                <span className="truncate">
-                                  {format(field.value.from, "LLL dd, y")} - {" "}
-                                  {format(field.value.to, "LLL dd, y")}
-                                </span>
-                              ) : (
-                                format(field.value.from, "LLL dd, y")
-                              )
-                            ) : (
-                              <span>Select travel dates</span>
-                            )}
-                          </Button>
-                        </FormControl>
-                      </PopoverTrigger>
-
-                      <PopoverContent
-                        className="w-auto max-w-[calc(100vw-2rem)] p-0"
-                        align="start"
-                      >
-                        <Calendar
-                          mode="range"
-                          defaultMonth={field.value?.from}
-                          selected={field.value}
-                          onSelect={(range) => {
-                            field.onChange({
-                              from: range?.from,
-                              to: range?.to,
-                            });
-
-                            if (
-                              range?.from &&
-                              range?.to &&
-                              range.from.getTime() !== range.to.getTime()
-                            ) {
-                              setOpenDate(false);
-                            }
-                          }}
-                          disabled={(date) => date < currentDate}
-                          numberOfMonths={calendarMonths}
-                        />
-                      </PopoverContent>
-                    </Popover>
+                  <FormItem className="w-full">
+                    <label className="m-0 p-0 text-sm font-semibold text-white">
+                      Days
+                    </label>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={30}
+                        className="h-11 w-full bg-white text-black outline-none focus-visible:ring-transparent"
+                        value={field.value}
+                        onChange={(event) => field.onChange(Number(event.target.value))}
+                      />
+                    </FormControl>
                     <FormMessage className="font-semibold text-red-700" />
                   </FormItem>
                 )}
@@ -255,10 +209,64 @@ const Searchbox = () => {
 
               <FormField
                 control={form.control}
-                name="travellers"
+                name="reason"
                 render={({ field }) => (
                   <FormItem className="w-full">
-                    <p className="text-sm font-semibold text-white">Travellers</p>
+                    <label className="m-0 p-0 text-sm font-semibold text-white">
+                      Reason
+                    </label>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger className="h-11 w-full bg-white text-black outline-none focus-visible:ring-transparent">
+                          <SelectValue placeholder="Traveling for" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {reasonOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage className="font-semibold text-red-700" />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="budget"
+                render={({ field }) => (
+                  <FormItem className="w-full">
+                    <label className="m-0 p-0 text-sm font-semibold text-white">
+                      Budget
+                    </label>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger className="h-11 w-full bg-white text-black outline-none focus-visible:ring-transparent">
+                          <SelectValue placeholder="Select budget" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {budgetOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage className="font-semibold text-red-700" />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="adults"
+                render={({ field }) => (
+                  <FormItem className="w-full">
+                    <p className="text-sm font-semibold text-white">Adults</p>
                     <div className="flex h-11 items-center rounded-md border bg-white">
                       <Button
                         type="button"
@@ -292,26 +300,36 @@ const Searchbox = () => {
 
               <FormField
                 control={form.control}
-                name="purpose"
+                name="infants"
                 render={({ field }) => (
                   <FormItem className="w-full">
-                    <label className="m-0 p-0 text-sm font-semibold text-white">
-                      Purpose
-                    </label>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger className="h-11 w-full bg-white text-black outline-none focus-visible:ring-transparent">
-                          <SelectValue placeholder="Traveling for" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {purposeOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <p className="text-sm font-semibold text-white">Infants</p>
+                    <div className="flex h-11 items-center rounded-md border bg-white">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => field.onChange(Math.max(0, field.value - 1))}
+                        className="h-full rounded-r-none px-3 text-base text-black hover:bg-gray-100"
+                      >
+                        -
+                      </Button>
+
+                      <Input
+                        readOnly
+                        type="number"
+                        className="h-full border-y-0 border-x text-center focus-visible:ring-0"
+                        value={field.value}
+                      />
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => field.onChange(field.value + 1)}
+                        className="h-full rounded-l-none px-3 text-base text-black hover:bg-gray-100"
+                      >
+                        +
+                      </Button>
+                    </div>
                     <FormMessage className="font-semibold text-red-700" />
                   </FormItem>
                 )}
@@ -330,21 +348,6 @@ const Searchbox = () => {
             </div>
           </form>
         </Form>
-      </div>
-
-      <div className="mt-6 hidden flex-wrap justify-center gap-3 md:flex">
-        <Button variant="outline" className="gap-2 bg-white/90">
-          <Ship className="h-4 w-4" />
-          Trip to Cox&apos;s Bazar
-        </Button>
-        <Button variant="outline" className="gap-2 bg-white/90">
-          <Leaf className="h-4 w-4" />
-          Clouds of Sajek Valley
-        </Button>
-        <Button variant="outline" className="gap-2 bg-white/90">
-          <Mountain className="h-4 w-4" />
-          Mountains of Bandarban
-        </Button>
       </div>
     </div>
   );

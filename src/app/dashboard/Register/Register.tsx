@@ -2,8 +2,9 @@ import { useState } from "react";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 import {
   Form,
@@ -16,6 +17,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { routesList } from "@/constants/routeList";
+import { ApiError } from "@/lib/api/client";
+import { register as registerUser } from "@/lib/auth";
 
 const registerSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -30,6 +33,7 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 
 const Register = () => {
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
   const form = useForm<RegisterFormValues>({
@@ -41,9 +45,20 @@ const Register = () => {
     },
   });
 
-  const onSubmit = (values: RegisterFormValues) => {
-    console.log("Register payload:", values);
-    navigate(routesList.system);
+  // The backend `users` table has no name/role column — every registered
+  // user gets the same admin-level access in this demo — so `values.name`
+  // (kept in the UI for a friendlier form) is intentionally never sent.
+  const onSubmit = async (values: RegisterFormValues) => {
+    setIsSubmitting(true);
+    try {
+      await registerUser(values.email, values.password);
+      toast.success("Account created!");
+      navigate(routesList.dashboard);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Registration failed.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -145,7 +160,8 @@ const Register = () => {
                 )}
               />
 
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={isSubmitting}>
+                {isSubmitting && <Loader2 className="mr-2 size-4 animate-spin" />}
                 Register
               </Button>
             </form>

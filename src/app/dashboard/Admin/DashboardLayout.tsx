@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Menu } from "lucide-react";
-import { NavLink, Outlet } from "react-router-dom";
+import { LogOut, Menu } from "lucide-react";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -16,11 +17,19 @@ import {
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import { routesList } from "@/constants/routeList";
+import { logout } from "@/lib/auth";
 
 import { dashboardNavItems } from "./_components/dashboardConfig";
 
 const DashboardLayout = () => {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    toast.success("Logged out.");
+    navigate(routesList.auth, { replace: true });
+  };
 
   return (
     <div className="font-raleway min-h-screen bg-gradient-to-br from-cyan-50 via-sky-50 to-violet-100">
@@ -76,13 +85,23 @@ const DashboardLayout = () => {
               </SidebarGroup>
             </SidebarContent>
 
-            <SidebarFooter className="border-white/10">
+            <SidebarFooter className="gap-2 border-white/10">
               <Button
                 variant="outline"
                 asChild
                 className="w-full justify-start border-white/30 bg-white/5 text-white hover:bg-white/15 hover:text-white"
               >
                 <NavLink to={routesList.system}>Go to System</NavLink>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleLogout}
+                className="w-full justify-start border-white/30 bg-white/5 text-white hover:bg-white/15 hover:text-white"
+              >
+                <LogOut className="size-4" />
+                Logout
               </Button>
             </SidebarFooter>
           </Sidebar>

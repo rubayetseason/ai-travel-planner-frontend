@@ -9,4 +9,5 @@ export const routesList = {
   dashboardHotel: "/dashboard/hotel",
   dashboardAttraction: "/dashboard/attraction",
   dashboardAttractionConnector: "/dashboard/attraction-connector",
+  dashboardRestaurant: "/dashboard/restaurant",
 };

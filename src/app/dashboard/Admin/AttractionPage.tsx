@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MapPinned } from "lucide-react";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,22 +22,27 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-
+import { ApiError } from "@/lib/api/client";
+import { listCities } from "@/lib/api/cities";
 import {
-  attractionCategories,
-  mockAttractions,
-  mockCities,
-} from "./_data/mockData";
-import type { Attraction, AttractionCategory } from "./_types/entities";
+  createAttraction,
+  deleteAttraction,
+  listAttractions,
+  updateAttraction,
+} from "@/lib/api/attractions";
+
+import { attractionCategories } from "./_data/mockData";
+import type { Attraction, AttractionCategory, City, Tag } from "./_types/entities";
 import DashboardPageHeader from "./_components/DashboardPageHeader";
 import CrudRowActions from "./_components/CrudRowActions";
 import DeleteConfirmDialog from "./_components/DeleteConfirmDialog";
 import EntityFormDialog from "./_components/EntityFormDialog";
 import SearchableSelect from "./_components/SearchableSelect";
-import { createId } from "./_utils/createId";
+import TagPicker from "./_components/TagPicker";
+import { useCrudResource } from "./_hooks/useCrudResource";
 
 type AttractionFormState = {
-  city: string;
+  cityId: string;
   name: string;
   descp: string;
   lat: string;
@@ -47,10 +53,12 @@ type AttractionFormState = {
   entryFee: string;
   duration: string;
   imageUrl: string;
+  suggestedFor: Tag[];
+  notSuggestedFor: Tag[];
 };
 
 const initialForm: AttractionFormState = {
-  city: "",
+  cityId: "",
   name: "",
   descp: "",
   lat: "",
@@ -61,20 +69,46 @@ const initialForm: AttractionFormState = {
   entryFee: "",
   duration: "",
   imageUrl: "",
+  suggestedFor: [],
+  notSuggestedFor: [],
 };
 
 const AttractionPage = () => {
-  const [rows, setRows] = useState<Attraction[]>(mockAttractions);
+  const { rows, isLoading, error, createRow, updateRow, deleteRow } = useCrudResource({
+    list: listAttractions,
+    create: createAttraction,
+    update: updateAttraction,
+    remove: deleteAttraction,
+  });
+
+  const [cities, setCities] = useState<City[]>([]);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [activeRow, setActiveRow] = useState<Attraction | null>(null);
   const [formState, setFormState] = useState<AttractionFormState>(initialForm);
   const [formError, setFormError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    listCities()
+      .then((data) => {
+        if (!cancelled) setCities(data);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load cities.");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const cityOptions = useMemo(
-    () => mockCities.map((city) => ({ value: city.name, label: city.name })),
-    []
+    () => cities.map((city) => ({ value: city.id, label: city.name })),
+    [cities]
   );
 
   const resetForm = () => {
@@ -84,7 +118,7 @@ const AttractionPage = () => {
 
   const validate = () => {
     const requiredValues = [
-      formState.city,
+      formState.cityId,
       formState.name.trim(),
       formState.descp.trim(),
       formState.lat,
@@ -131,9 +165,8 @@ const AttractionPage = () => {
     return true;
   };
 
-  const buildAttraction = (id: string): Attraction => ({
-    id,
-    city: formState.city,
+  const buildPayload = () => ({
+    cityId: formState.cityId,
     name: formState.name.trim(),
     descp: formState.descp.trim(),
     lat: Number(formState.lat),
@@ -144,23 +177,32 @@ const AttractionPage = () => {
     entryFee: Number(formState.entryFee),
     duration: formState.duration.trim(),
     imageUrl: formState.imageUrl.trim(),
+    suggestedFor: formState.suggestedFor,
+    notSuggestedFor: formState.notSuggestedFor,
   });
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!validate()) {
       return;
     }
 
-    const newRow = buildAttraction(createId("attraction"));
-    setRows((currentRows) => [newRow, ...currentRows]);
-    setIsCreateOpen(false);
-    resetForm();
+    setIsSubmitting(true);
+    try {
+      await createRow(buildPayload());
+      toast.success("Attraction created.");
+      setIsCreateOpen(false);
+      resetForm();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to create attraction.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleOpenEdit = (row: Attraction) => {
     setActiveRow(row);
     setFormState({
-      city: row.city,
+      cityId: row.cityId,
       name: row.name,
       descp: row.descp,
       lat: String(row.lat),
@@ -171,35 +213,229 @@ const AttractionPage = () => {
       entryFee: String(row.entryFee),
       duration: row.duration,
       imageUrl: row.imageUrl,
+      suggestedFor: row.suggestedFor,
+      notSuggestedFor: row.notSuggestedFor,
     });
     setFormError("");
     setIsEditOpen(true);
   };
 
-  const handleEdit = () => {
+  const handleEdit = async () => {
     if (!activeRow || !validate()) {
       return;
     }
 
-    const updatedRow = buildAttraction(activeRow.id);
-    setRows((currentRows) =>
-      currentRows.map((row) => (row.id === activeRow.id ? updatedRow : row))
-    );
-
-    setIsEditOpen(false);
-    setActiveRow(null);
-    resetForm();
+    setIsSubmitting(true);
+    try {
+      await updateRow(activeRow.id, buildPayload());
+      toast.success("Attraction updated.");
+      setIsEditOpen(false);
+      setActiveRow(null);
+      resetForm();
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : "Failed to update attraction.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!activeRow) {
       return;
     }
 
-    setRows((currentRows) => currentRows.filter((row) => row.id !== activeRow.id));
-    setIsDeleteOpen(false);
-    setActiveRow(null);
+    try {
+      await deleteRow(activeRow.id);
+      toast.success("Attraction deleted.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete attraction.");
+    } finally {
+      setIsDeleteOpen(false);
+      setActiveRow(null);
+    }
   };
+
+  const renderForm = (idPrefix: string) => (
+    <>
+      {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid gap-2">
+          <Label>City</Label>
+          <SearchableSelect
+            value={formState.cityId}
+            onValueChange={(value) =>
+              setFormState((current) => ({ ...current, cityId: value }))
+            }
+            options={cityOptions}
+            placeholder="Select city"
+            searchPlaceholder="Search city"
+            emptyText="No city found"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-name`}>Name</Label>
+          <Input
+            id={`${idPrefix}-name`}
+            value={formState.name}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, name: event.target.value }))
+            }
+            placeholder="Attraction name"
+          />
+        </div>
+
+        <div className="grid gap-2 md:col-span-2">
+          <Label htmlFor={`${idPrefix}-descp`}>Description</Label>
+          <Textarea
+            id={`${idPrefix}-descp`}
+            className="min-h-[100px]"
+            value={formState.descp}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, descp: event.target.value }))
+            }
+            placeholder="Short attraction description"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-lat`}>Latitude</Label>
+          <Input
+            id={`${idPrefix}-lat`}
+            type="number"
+            step="0.0001"
+            value={formState.lat}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, lat: event.target.value }))
+            }
+            placeholder="e.g. 23.8103"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-long`}>Longitude</Label>
+          <Input
+            id={`${idPrefix}-long`}
+            type="number"
+            step="0.0001"
+            value={formState.long}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, long: event.target.value }))
+            }
+            placeholder="e.g. 90.4125"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label>Category</Label>
+          <Select
+            value={formState.category}
+            onValueChange={(value) =>
+              setFormState((current) => ({
+                ...current,
+                category: value as AttractionCategory,
+              }))
+            }
+          >
+            <SelectTrigger className="bg-white">
+              <SelectValue placeholder="Select category" />
+            </SelectTrigger>
+            <SelectContent>
+              {attractionCategories.map((category) => (
+                <SelectItem key={category} value={category}>
+                  {category}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-rating`}>Rating</Label>
+          <Input
+            id={`${idPrefix}-rating`}
+            type="number"
+            min={0}
+            max={5}
+            step="0.1"
+            value={formState.rating}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, rating: event.target.value }))
+            }
+            placeholder="0 - 5"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-opening-hours`}>Opening Hours</Label>
+          <Input
+            id={`${idPrefix}-opening-hours`}
+            value={formState.openingHours}
+            onChange={(event) =>
+              setFormState((current) => ({
+                ...current,
+                openingHours: event.target.value,
+              }))
+            }
+            placeholder="e.g. 09:00 - 18:00"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-entry-fee`}>Entry Fee</Label>
+          <Input
+            id={`${idPrefix}-entry-fee`}
+            type="number"
+            min={0}
+            value={formState.entryFee}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, entryFee: event.target.value }))
+            }
+            placeholder="Entry fee in USD"
+          />
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor={`${idPrefix}-duration`}>Duration</Label>
+          <Input
+            id={`${idPrefix}-duration`}
+            value={formState.duration}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, duration: event.target.value }))
+            }
+            placeholder="e.g. 2-3 hours"
+          />
+        </div>
+
+        <div className="grid gap-2 md:col-span-2">
+          <Label htmlFor={`${idPrefix}-image-url`}>Image URL</Label>
+          <Input
+            id={`${idPrefix}-image-url`}
+            value={formState.imageUrl}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, imageUrl: event.target.value }))
+            }
+            placeholder="https://..."
+          />
+        </div>
+      </div>
+
+      <TagPicker
+        label="Suggested for"
+        value={formState.suggestedFor}
+        exclude={formState.notSuggestedFor}
+        onChange={(tags) => setFormState((current) => ({ ...current, suggestedFor: tags }))}
+      />
+
+      <TagPicker
+        label="Not suggested for"
+        value={formState.notSuggestedFor}
+        exclude={formState.suggestedFor}
+        onChange={(tags) => setFormState((current) => ({ ...current, notSuggestedFor: tags }))}
+      />
+    </>
+  );
 
   return (
     <div className="space-y-5 font-raleway">
@@ -216,6 +452,12 @@ const AttractionPage = () => {
         iconColorClass="bg-gradient-to-br from-fuchsia-500 to-rose-600"
       />
 
+      {error && (
+        <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700">
+          {error}
+        </p>
+      )}
+
       <Card className="overflow-hidden border-fuchsia-200/70 bg-white/90 shadow-sm">
         <CardContent className="p-0">
           <Table>
@@ -228,15 +470,22 @@ const AttractionPage = () => {
                 <TableHead>Coordinates</TableHead>
                 <TableHead>Entry Fee</TableHead>
                 <TableHead>Duration</TableHead>
+                <TableHead>Tags</TableHead>
                 <TableHead>Image</TableHead>
                 <TableHead className="pr-4 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
 
             <TableBody>
-              {rows.length === 0 ? (
+              {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="h-24 text-center">
+                  <TableCell colSpan={10} className="h-24 text-center">
+                    Loading attractions...
+                  </TableCell>
+                </TableRow>
+              ) : rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={10} className="h-24 text-center">
                     No attractions available.
                   </TableCell>
                 </TableRow>
@@ -259,6 +508,15 @@ const AttractionPage = () => {
                     </TableCell>
                     <TableCell>${row.entryFee}</TableCell>
                     <TableCell>{row.duration}</TableCell>
+                    <TableCell className="max-w-[200px]">
+                      <div className="flex flex-wrap gap-1">
+                        {row.suggestedFor.map((tag) => (
+                          <Badge key={tag} variant="success" className="capitalize">
+                            {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    </TableCell>
                     <TableCell>
                       <a
                         href={row.imageUrl}
@@ -300,170 +558,9 @@ const AttractionPage = () => {
         description="Add a new attraction with complete metadata."
         submitLabel="Create"
         onSubmit={handleCreate}
+        isSubmitDisabled={isSubmitting}
       >
-        {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="grid gap-2">
-            <Label>City</Label>
-            <SearchableSelect
-              value={formState.city}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, city: value }))
-              }
-              options={cityOptions}
-              placeholder="Select city"
-              searchPlaceholder="Search city"
-              emptyText="No city found"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-create-name">Name</Label>
-            <Input
-              id="attraction-create-name"
-              value={formState.name}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, name: event.target.value }))
-              }
-              placeholder="Attraction name"
-            />
-          </div>
-
-          <div className="grid gap-2 md:col-span-2">
-            <Label htmlFor="attraction-create-descp">Description</Label>
-            <Textarea
-              id="attraction-create-descp"
-              className="min-h-[100px]"
-              value={formState.descp}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, descp: event.target.value }))
-              }
-              placeholder="Short attraction description"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-create-lat">Latitude</Label>
-            <Input
-              id="attraction-create-lat"
-              type="number"
-              step="0.0001"
-              value={formState.lat}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, lat: event.target.value }))
-              }
-              placeholder="e.g. 23.8103"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-create-long">Longitude</Label>
-            <Input
-              id="attraction-create-long"
-              type="number"
-              step="0.0001"
-              value={formState.long}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, long: event.target.value }))
-              }
-              placeholder="e.g. 90.4125"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Category</Label>
-            <Select
-              value={formState.category}
-              onValueChange={(value) =>
-                setFormState((current) => ({
-                  ...current,
-                  category: value as AttractionCategory,
-                }))
-              }
-            >
-              <SelectTrigger className="bg-white">
-                <SelectValue placeholder="Select category" />
-              </SelectTrigger>
-              <SelectContent>
-                {attractionCategories.map((category) => (
-                  <SelectItem key={category} value={category}>
-                    {category}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-create-rating">Rating</Label>
-            <Input
-              id="attraction-create-rating"
-              type="number"
-              min={0}
-              max={5}
-              step="0.1"
-              value={formState.rating}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, rating: event.target.value }))
-              }
-              placeholder="0 - 5"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-create-opening-hours">Opening Hours</Label>
-            <Input
-              id="attraction-create-opening-hours"
-              value={formState.openingHours}
-              onChange={(event) =>
-                setFormState((current) => ({
-                  ...current,
-                  openingHours: event.target.value,
-                }))
-              }
-              placeholder="e.g. 09:00 - 18:00"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-create-entry-fee">Entry Fee</Label>
-            <Input
-              id="attraction-create-entry-fee"
-              type="number"
-              min={0}
-              value={formState.entryFee}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, entryFee: event.target.value }))
-              }
-              placeholder="Entry fee in USD"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-create-duration">Duration</Label>
-            <Input
-              id="attraction-create-duration"
-              value={formState.duration}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, duration: event.target.value }))
-              }
-              placeholder="e.g. 2-3 hours"
-            />
-          </div>
-
-          <div className="grid gap-2 md:col-span-2">
-            <Label htmlFor="attraction-create-image-url">Image URL</Label>
-            <Input
-              id="attraction-create-image-url"
-              value={formState.imageUrl}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, imageUrl: event.target.value }))
-              }
-              placeholder="https://..."
-            />
-          </div>
-        </div>
+        {renderForm("attraction-create")}
       </EntityFormDialog>
 
       <EntityFormDialog
@@ -479,170 +576,9 @@ const AttractionPage = () => {
         description="Update attraction details."
         submitLabel="Save Changes"
         onSubmit={handleEdit}
+        isSubmitDisabled={isSubmitting}
       >
-        {formError && <p className="text-sm font-medium text-rose-600">{formError}</p>}
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="grid gap-2">
-            <Label>City</Label>
-            <SearchableSelect
-              value={formState.city}
-              onValueChange={(value) =>
-                setFormState((current) => ({ ...current, city: value }))
-              }
-              options={cityOptions}
-              placeholder="Select city"
-              searchPlaceholder="Search city"
-              emptyText="No city found"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-edit-name">Name</Label>
-            <Input
-              id="attraction-edit-name"
-              value={formState.name}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, name: event.target.value }))
-              }
-              placeholder="Attraction name"
-            />
-          </div>
-
-          <div className="grid gap-2 md:col-span-2">
-            <Label htmlFor="attraction-edit-descp">Description</Label>
-            <Textarea
-              id="attraction-edit-descp"
-              className="min-h-[100px]"
-              value={formState.descp}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, descp: event.target.value }))
-              }
-              placeholder="Short attraction description"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-edit-lat">Latitude</Label>
-            <Input
-              id="attraction-edit-lat"
-              type="number"
-              step="0.0001"
-              value={formState.lat}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, lat: event.target.value }))
-              }
-              placeholder="e.g. 23.8103"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-edit-long">Longitude</Label>
-            <Input
-              id="attraction-edit-long"
-              type="number"
-              step="0.0001"
-              value={formState.long}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, long: event.target.value }))
-              }
-              placeholder="e.g. 90.4125"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Category</Label>
-            <Select
-              value={formState.category}
-              onValueChange={(value) =>
-                setFormState((current) => ({
-                  ...current,
-                  category: value as AttractionCategory,
-                }))
-              }
-            >
-              <SelectTrigger className="bg-white">
-                <SelectValue placeholder="Select category" />
-              </SelectTrigger>
-              <SelectContent>
-                {attractionCategories.map((category) => (
-                  <SelectItem key={category} value={category}>
-                    {category}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-edit-rating">Rating</Label>
-            <Input
-              id="attraction-edit-rating"
-              type="number"
-              min={0}
-              max={5}
-              step="0.1"
-              value={formState.rating}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, rating: event.target.value }))
-              }
-              placeholder="0 - 5"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-edit-opening-hours">Opening Hours</Label>
-            <Input
-              id="attraction-edit-opening-hours"
-              value={formState.openingHours}
-              onChange={(event) =>
-                setFormState((current) => ({
-                  ...current,
-                  openingHours: event.target.value,
-                }))
-              }
-              placeholder="e.g. 09:00 - 18:00"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-edit-entry-fee">Entry Fee</Label>
-            <Input
-              id="attraction-edit-entry-fee"
-              type="number"
-              min={0}
-              value={formState.entryFee}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, entryFee: event.target.value }))
-              }
-              placeholder="Entry fee in USD"
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label htmlFor="attraction-edit-duration">Duration</Label>
-            <Input
-              id="attraction-edit-duration"
-              value={formState.duration}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, duration: event.target.value }))
-              }
-              placeholder="e.g. 2-3 hours"
-            />
-          </div>
-
-          <div className="grid gap-2 md:col-span-2">
-            <Label htmlFor="attraction-edit-image-url">Image URL</Label>
-            <Input
-              id="attraction-edit-image-url"
-              value={formState.imageUrl}
-              onChange={(event) =>
-                setFormState((current) => ({ ...current, imageUrl: event.target.value }))
-              }
-              placeholder="https://..."
-            />
-          </div>
-        </div>
+        {renderForm("attraction-edit")}
       </EntityFormDialog>
 
       <DeleteConfirmDialog
