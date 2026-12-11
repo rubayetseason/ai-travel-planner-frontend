@@ -20,8 +20,19 @@ export interface TravelLeg {
 export interface SlotPayload {
   id?: string;
   name?: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  lat?: number | null;
+  long?: number | null;
+  /** hotel: price per night */
   price?: number;
+  /** hotel category / restaurant price tier */
+  tier?: string;
   rating?: number;
+  attractionCategory?: string;
+  openingHours?: string;
+  entryFee?: number;
+  duration?: string;
   mode?: string;
   label?: string;
   [key: string]: unknown;
@@ -90,6 +101,8 @@ export interface ItineraryRequestPayload {
   budget: SearchBudget;
   adults: number;
   infants: number;
+  /** YYYY-MM-DD, first day of the trip */
+  startDate: string;
 }
 
 // Carried forward via router navigation state so the results page never
@@ -98,4 +111,67 @@ export interface SearchResultLocationState {
   payload: ItineraryRequestPayload;
   startCityName: string;
   destinationCityName: string;
+  destinationImageUrl?: string | null;
+  destinationDescription?: string;
+}
+
+// ---- Live weather (GET /api/weather) ----
+
+export type WeatherIconKey =
+  | "clear"
+  | "partly"
+  | "cloudy"
+  | "fog"
+  | "drizzle"
+  | "rain"
+  | "heavy-rain"
+  | "snow"
+  | "storm";
+
+export type WeatherTipIcon =
+  | "umbrella"
+  | "alert"
+  | "thermometer"
+  | "shirt"
+  | "sun"
+  | "wind"
+  | "droplets"
+  | "backpack"
+  | "camera";
+
+export interface CurrentWeather {
+  observedAt: string;
+  tempC: number;
+  feelsLikeC: number;
+  humidity: number;
+  windSpeedKmh: number;
+  precipitationMm: number;
+  isDay: boolean;
+  condition: string;
+  icon: WeatherIconKey;
+}
+
+export interface ForecastDay {
+  date: string;
+  tripDay: number;
+  tempMinC: number;
+  tempMaxC: number;
+  precipitationChance: number | null;
+  precipitationMm: number | null;
+  windSpeedKmh: number;
+  uvIndex: number | null;
+  sunrise: string;
+  sunset: string;
+  condition: string;
+  icon: WeatherIconKey;
+}
+
+export interface WeatherReport {
+  city: { id: string; name: string };
+  timezone: string;
+  startDate: string;
+  current: CurrentWeather;
+  forecast: ForecastDay[];
+  missingDays: number;
+  tips: { icon: WeatherTipIcon; text: string }[];
 }

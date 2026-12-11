@@ -506,7 +506,7 @@ const AttractionPage = () => {
                     <TableCell>
                       {row.lat.toFixed(4)}, {row.long.toFixed(4)}
                     </TableCell>
-                    <TableCell>${row.entryFee}</TableCell>
+                    <TableCell>৳{row.entryFee}</TableCell>
                     <TableCell>{row.duration}</TableCell>
                     <TableCell className="max-w-[200px]">
                       <div className="flex flex-wrap gap-1">

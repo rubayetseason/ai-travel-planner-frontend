@@ -2,6 +2,9 @@ export interface City {
   id: string;
   name: string;
   descp: string;
+  lat: number | null;
+  long: number | null;
+  imageUrl: string | null;
 }
 
 export type TravelMode = "Car" | "Bus" | "Bike" | "Walk" | "Boat";
@@ -40,6 +43,10 @@ export interface HotelItem {
   name: string;
   category: HotelCategory;
   price: number;
+  description: string | null;
+  lat: number | null;
+  long: number | null;
+  imageUrl: string | null;
   suggestedFor: Tag[];
   notSuggestedFor: Tag[];
 }
@@ -91,6 +98,8 @@ export interface Restaurant {
   rating: number;
   openingHours: string;
   imageUrl: string;
+  lat: number | null;
+  long: number | null;
   suggestedFor: Tag[];
   notSuggestedFor: Tag[];
 }

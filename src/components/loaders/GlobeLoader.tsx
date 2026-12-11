@@ -14,7 +14,7 @@ const GlobeLoader = () => {
   if (!visible) return null;
 
   return (
-    <div className="bg-black flex justify-center items-center fixed top-0 left-0 w-dvw h-dvh z-50">
+    <div className="bg-white flex justify-center items-center fixed top-0 left-0 w-dvw h-dvh z-50">
       <div className="earth">
         <div className="earth-loader">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">

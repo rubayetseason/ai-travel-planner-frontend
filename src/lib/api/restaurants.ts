@@ -11,6 +11,8 @@ export type RestaurantPayload = {
   rating: number;
   openingHours: string;
   imageUrl: string;
+  lat: number | null;
+  long: number | null;
   suggestedFor: Tag[];
   notSuggestedFor: Tag[];
 };

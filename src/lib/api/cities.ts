@@ -6,6 +6,9 @@ const BASE = "/api/cities";
 export type CityPayload = {
   name: string;
   descp: string;
+  lat: number | null;
+  long: number | null;
+  imageUrl: string | null;
 };
 
 export async function listCities(): Promise<City[]> {

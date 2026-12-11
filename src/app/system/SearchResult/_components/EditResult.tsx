@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { PencilLine } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,20 +40,19 @@ const EditResult = ({ locationState }: EditResultProps) => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="lg" variant="outline" className="font-raleway">
-          Edit Options
+        <Button size="lg" variant="outline" className="w-full rounded-full font-raleway">
+          <PencilLine /> Re-plan this trip
         </Button>
       </DialogTrigger>
 
-      <DialogContent className="font-raleway max-w-lg bg-black/90 border border-white/10 backdrop-blur-xl text-white rounded-2xl animate-in fade-in-0 zoom-in-95 duration-300">
+      <DialogContent className="font-raleway sm:max-w-lg rounded-2xl animate-in fade-in-0 zoom-in-95 duration-300">
         <DialogHeader>
           <DialogTitle className="text-xl font-semibold">
             Request a Plan Change
           </DialogTitle>
         </DialogHeader>
 
-        <div className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-indigo-500 to-transparent" />
-        <ShineBorder shineColor={["#09090b", "#615fff", "#1e1a4d"]} />
+        <ShineBorder shineColor={["#2dd4bf", "#38bdf8", "#818cf8"]} />
         {/* Textarea */}
         <div className="mt-4">
           <Textarea
@@ -60,12 +61,9 @@ const EditResult = ({ locationState }: EditResultProps) => {
             placeholder="Tell us what you'd like to change in your trip plan..."
             className="
               min-h-[140px]
-              bg-white/5
-              border-white/10
-              text-slate-200
-              placeholder:text-slate-400
+              text-base
               focus-visible:ring-1
-              focus-visible:ring-indigo-500
+              focus-visible:ring-teal-500
             "
           />
         </div>
@@ -73,7 +71,7 @@ const EditResult = ({ locationState }: EditResultProps) => {
         {/* Actions */}
         <div className="mt-6 flex justify-end gap-3">
           <DialogTrigger asChild>
-            <Button variant="secondary">Cancel</Button>
+            <Button variant="ghost">Cancel</Button>
           </DialogTrigger>
 
           <Button className="bg-gradient-animate" onClick={handlePlanAgain}>

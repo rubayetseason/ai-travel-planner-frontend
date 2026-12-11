@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { format } from "date-fns";
 import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -61,6 +62,10 @@ const formSchema = z
       .number()
       .int("Infants must be a whole number")
       .min(0, "Infants cannot be negative"),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a start date")
+      .refine((d) => d >= format(new Date(), "yyyy-MM-dd"), "Start date can't be in the past"),
   })
   .refine((data) => data.startCityId !== data.destinationCityId, {
     message: "Destination must be different from origin",
@@ -89,7 +94,7 @@ const Searchbox = () => {
     };
   }, []);
 
-  const cityMap = useMemo(() => new Map(cities.map((city) => [city.id, city.name])), [cities]);
+  const cityMap = useMemo(() => new Map(cities.map((city) => [city.id, city])), [cities]);
 
   const form = useForm<SearchFormValues>({
     resolver: zodResolver(formSchema),
@@ -101,20 +106,23 @@ const Searchbox = () => {
       budget: undefined,
       adults: 1,
       infants: 0,
+      startDate: format(new Date(), "yyyy-MM-dd"),
     },
   });
 
   function onSubmit(values: SearchFormValues) {
-    const startCityName = cityMap.get(values.startCityId) ?? "";
-    const destinationCityName = cityMap.get(values.destinationCityId) ?? "";
+    const startCity = cityMap.get(values.startCityId);
+    const destination = cityMap.get(values.destinationCityId);
 
     // Submit navigates immediately with no pre-fetch — the SSE connection
     // opens on the results page itself so the user watches the agent run
     // live instead of waiting behind a spinner here.
     const state: SearchResultLocationState = {
       payload: values,
-      startCityName,
-      destinationCityName,
+      startCityName: startCity?.name ?? "",
+      destinationCityName: destination?.name ?? "",
+      destinationImageUrl: destination?.imageUrl ?? null,
+      destinationDescription: destination?.descp,
     };
 
     navigate(routesList.searchResult, { state });
@@ -122,25 +130,25 @@ const Searchbox = () => {
 
   return (
     <div className="z-10 w-full max-w-7xl font-raleway">
-      <h1 className="mb-6 text-center text-2xl font-semibold text-transparent bg-clip-text bg-linear-to-r from-gray-400 via-gray-200 to-gray-500 sm:mb-8 sm:text-4xl lg:text-5xl">
+      <h1 className="mb-6 text-center text-2xl font-bold text-white drop-shadow-lg sm:mb-8 sm:text-4xl lg:text-5xl">
         How may I help you today?
       </h1>
 
-      <div className="w-full rounded-xl border border-white/30 bg-white/40 shadow-xl backdrop-blur-lg sm:rounded-2xl">
+      <div className="w-full rounded-2xl border border-white/60 bg-white/80 shadow-2xl shadow-black/20 backdrop-blur-xl sm:rounded-3xl">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="p-4 sm:p-6 lg:p-8">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <FormField
                 control={form.control}
                 name="startCityId"
                 render={({ field }) => (
                   <FormItem className="w-full">
-                    <label className="m-0 p-0 text-sm font-semibold text-white">
+                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
                       From
                     </label>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
-                        <SelectTrigger className="h-11 w-full bg-white text-black outline-none focus-visible:ring-transparent">
+                        <SelectTrigger className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50">
                           <SelectValue placeholder="Start from" />
                         </SelectTrigger>
                       </FormControl>
@@ -152,7 +160,7 @@ const Searchbox = () => {
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage className="font-semibold text-red-700" />
+                    <FormMessage className="font-semibold text-rose-600" />
                   </FormItem>
                 )}
               />
@@ -162,12 +170,12 @@ const Searchbox = () => {
                 name="destinationCityId"
                 render={({ field }) => (
                   <FormItem className="w-full">
-                    <label className="m-0 p-0 text-sm font-semibold text-white">
+                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
                       To
                     </label>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
-                        <SelectTrigger className="h-11 w-full bg-white text-black outline-none focus-visible:ring-transparent">
+                        <SelectTrigger className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50">
                           <SelectValue placeholder="Going to" />
                         </SelectTrigger>
                       </FormControl>
@@ -179,7 +187,7 @@ const Searchbox = () => {
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage className="font-semibold text-red-700" />
+                    <FormMessage className="font-semibold text-rose-600" />
                   </FormItem>
                 )}
               />
@@ -189,7 +197,7 @@ const Searchbox = () => {
                 name="days"
                 render={({ field }) => (
                   <FormItem className="w-full">
-                    <label className="m-0 p-0 text-sm font-semibold text-white">
+                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
                       Days
                     </label>
                     <FormControl>
@@ -197,12 +205,33 @@ const Searchbox = () => {
                         type="number"
                         min={1}
                         max={30}
-                        className="h-11 w-full bg-white text-black outline-none focus-visible:ring-transparent"
+                        className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50"
                         value={field.value}
                         onChange={(event) => field.onChange(Number(event.target.value))}
                       />
                     </FormControl>
-                    <FormMessage className="font-semibold text-red-700" />
+                    <FormMessage className="font-semibold text-rose-600" />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="startDate"
+                render={({ field }) => (
+                  <FormItem className="w-full">
+                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
+                      Start date
+                    </label>
+                    <FormControl>
+                      <Input
+                        type="date"
+                        min={format(new Date(), "yyyy-MM-dd")}
+                        className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage className="font-semibold text-rose-600" />
                   </FormItem>
                 )}
               />
@@ -212,12 +241,12 @@ const Searchbox = () => {
                 name="reason"
                 render={({ field }) => (
                   <FormItem className="w-full">
-                    <label className="m-0 p-0 text-sm font-semibold text-white">
+                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
                       Reason
                     </label>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
-                        <SelectTrigger className="h-11 w-full bg-white text-black outline-none focus-visible:ring-transparent">
+                        <SelectTrigger className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50">
                           <SelectValue placeholder="Traveling for" />
                         </SelectTrigger>
                       </FormControl>
@@ -229,7 +258,7 @@ const Searchbox = () => {
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage className="font-semibold text-red-700" />
+                    <FormMessage className="font-semibold text-rose-600" />
                   </FormItem>
                 )}
               />
@@ -239,12 +268,12 @@ const Searchbox = () => {
                 name="budget"
                 render={({ field }) => (
                   <FormItem className="w-full">
-                    <label className="m-0 p-0 text-sm font-semibold text-white">
+                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
                       Budget
                     </label>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
-                        <SelectTrigger className="h-11 w-full bg-white text-black outline-none focus-visible:ring-transparent">
+                        <SelectTrigger className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50">
                           <SelectValue placeholder="Select budget" />
                         </SelectTrigger>
                       </FormControl>
@@ -256,7 +285,7 @@ const Searchbox = () => {
                         ))}
                       </SelectContent>
                     </Select>
-                    <FormMessage className="font-semibold text-red-700" />
+                    <FormMessage className="font-semibold text-rose-600" />
                   </FormItem>
                 )}
               />
@@ -266,13 +295,13 @@ const Searchbox = () => {
                 name="adults"
                 render={({ field }) => (
                   <FormItem className="w-full">
-                    <p className="text-sm font-semibold text-white">Adults</p>
-                    <div className="flex h-11 items-center rounded-md border bg-white">
+                    <p className="text-base font-semibold text-slate-800">Adults</p>
+                    <div className="flex h-14 items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
                       <Button
                         type="button"
                         variant="ghost"
                         onClick={() => field.onChange(Math.max(1, field.value - 1))}
-                        className="h-full rounded-r-none px-3 text-base text-black hover:bg-gray-100"
+                        className="h-full rounded-none px-5 text-xl text-slate-700 hover:bg-teal-50"
                       >
                         -
                       </Button>
@@ -280,7 +309,7 @@ const Searchbox = () => {
                       <Input
                         readOnly
                         type="number"
-                        className="h-full border-y-0 border-x text-center focus-visible:ring-0"
+                        className="h-full rounded-none border-y-0 border-x text-center text-lg! font-semibold shadow-none focus-visible:ring-0"
                         value={field.value}
                       />
 
@@ -288,12 +317,12 @@ const Searchbox = () => {
                         type="button"
                         variant="ghost"
                         onClick={() => field.onChange(field.value + 1)}
-                        className="h-full rounded-l-none px-3 text-base text-black hover:bg-gray-100"
+                        className="h-full rounded-none px-5 text-xl text-slate-700 hover:bg-teal-50"
                       >
                         +
                       </Button>
                     </div>
-                    <FormMessage className="font-semibold text-red-700" />
+                    <FormMessage className="font-semibold text-rose-600" />
                   </FormItem>
                 )}
               />
@@ -303,13 +332,13 @@ const Searchbox = () => {
                 name="infants"
                 render={({ field }) => (
                   <FormItem className="w-full">
-                    <p className="text-sm font-semibold text-white">Infants</p>
-                    <div className="flex h-11 items-center rounded-md border bg-white">
+                    <p className="text-base font-semibold text-slate-800">Infants</p>
+                    <div className="flex h-14 items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
                       <Button
                         type="button"
                         variant="ghost"
                         onClick={() => field.onChange(Math.max(0, field.value - 1))}
-                        className="h-full rounded-r-none px-3 text-base text-black hover:bg-gray-100"
+                        className="h-full rounded-none px-5 text-xl text-slate-700 hover:bg-teal-50"
                       >
                         -
                       </Button>
@@ -317,7 +346,7 @@ const Searchbox = () => {
                       <Input
                         readOnly
                         type="number"
-                        className="h-full border-y-0 border-x text-center focus-visible:ring-0"
+                        className="h-full rounded-none border-y-0 border-x text-center text-lg! font-semibold shadow-none focus-visible:ring-0"
                         value={field.value}
                       />
 
@@ -325,21 +354,21 @@ const Searchbox = () => {
                         type="button"
                         variant="ghost"
                         onClick={() => field.onChange(field.value + 1)}
-                        className="h-full rounded-l-none px-3 text-base text-black hover:bg-gray-100"
+                        className="h-full rounded-none px-5 text-xl text-slate-700 hover:bg-teal-50"
                       >
                         +
                       </Button>
                     </div>
-                    <FormMessage className="font-semibold text-red-700" />
+                    <FormMessage className="font-semibold text-rose-600" />
                   </FormItem>
                 )}
               />
             </div>
 
-            <div className="pt-5 text-center">
+            <div className="pt-6 text-center">
               <Button
                 type="submit"
-                className="w-full bg-gradient-animate px-6 py-3 text-base font-semibold sm:w-auto"
+                className="h-14 w-full rounded-full bg-gradient-animate px-10 text-lg font-semibold sm:w-auto"
                 size="lg"
               >
                 <Sparkles className="mr-2" />

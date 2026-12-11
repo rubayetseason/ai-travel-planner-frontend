@@ -50,15 +50,15 @@ const DashboardLayout = () => {
             isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
           )}
         >
-          <Sidebar className="h-full w-72 border-white/10 bg-gradient-to-b from-sky-950 via-indigo-950 to-violet-950 text-white shadow-xl md:shadow-none">
-            <SidebarHeader className="border-white/10">
-              <h2 className="text-lg font-semibold tracking-tight text-white">Travel Admin</h2>
-              <p className="text-xs text-white/70">CRUD management panel</p>
+          <Sidebar className="h-full w-72 border-r border-slate-200 bg-white text-slate-800 shadow-xl md:shadow-none">
+            <SidebarHeader className="border-b border-slate-100">
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900">Travel Admin</h2>
+              <p className="text-xs text-slate-500">CRUD management panel</p>
             </SidebarHeader>
 
             <SidebarContent>
               <SidebarGroup>
-                <SidebarGroupLabel className="text-white/60">Navigation</SidebarGroupLabel>
+                <SidebarGroupLabel className="text-slate-400">Navigation</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     {dashboardNavItems.map((item) => (
@@ -70,8 +70,8 @@ const DashboardLayout = () => {
                             cn(
                               "flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                               isActive
-                                ? "bg-white/18 text-white shadow-sm"
-                                : "text-white/80 hover:bg-white/10 hover:text-white"
+                                ? "bg-teal-50 text-teal-700 font-semibold shadow-xs ring-1 ring-teal-100"
+                                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                             )
                           }
                         >
@@ -85,11 +85,11 @@ const DashboardLayout = () => {
               </SidebarGroup>
             </SidebarContent>
 
-            <SidebarFooter className="gap-2 border-white/10">
+            <SidebarFooter className="gap-2 border-t border-slate-100">
               <Button
                 variant="outline"
                 asChild
-                className="w-full justify-start border-white/30 bg-white/5 text-white hover:bg-white/15 hover:text-white"
+                className="w-full justify-start"
               >
                 <NavLink to={routesList.system}>Go to System</NavLink>
               </Button>
@@ -98,7 +98,7 @@ const DashboardLayout = () => {
                 type="button"
                 variant="outline"
                 onClick={handleLogout}
-                className="w-full justify-start border-white/30 bg-white/5 text-white hover:bg-white/15 hover:text-white"
+                className="w-full justify-start"
               >
                 <LogOut className="size-4" />
                 Logout

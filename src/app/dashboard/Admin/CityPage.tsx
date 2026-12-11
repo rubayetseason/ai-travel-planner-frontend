@@ -22,17 +22,33 @@ import DashboardPageHeader from "./_components/DashboardPageHeader";
 import CrudRowActions from "./_components/CrudRowActions";
 import DeleteConfirmDialog from "./_components/DeleteConfirmDialog";
 import EntityFormDialog from "./_components/EntityFormDialog";
+import CoordinateFields from "./_components/CoordinateFields";
+import { coordinateError, toCoord } from "./_components/coordinates";
 import { useCrudResource } from "./_hooks/useCrudResource";
 
 type CityFormState = {
   name: string;
   descp: string;
+  lat: string;
+  long: string;
+  imageUrl: string;
 };
 
 const initialForm: CityFormState = {
   name: "",
   descp: "",
+  lat: "",
+  long: "",
+  imageUrl: "",
 };
+
+const toPayload = (f: CityFormState) => ({
+  name: f.name.trim(),
+  descp: f.descp.trim(),
+  lat: toCoord(f.lat),
+  long: toCoord(f.long),
+  imageUrl: f.imageUrl.trim() || null,
+});
 
 const CityPage = () => {
   const { rows, isLoading, error, createRow, updateRow, deleteRow } = useCrudResource({
@@ -61,6 +77,12 @@ const CityPage = () => {
       return false;
     }
 
+    const coordError = coordinateError(formState.lat, formState.long);
+    if (coordError) {
+      setFormError(coordError);
+      return false;
+    }
+
     setFormError("");
     return true;
   };
@@ -72,7 +94,7 @@ const CityPage = () => {
 
     setIsSubmitting(true);
     try {
-      await createRow({ name: formState.name.trim(), descp: formState.descp.trim() });
+      await createRow(toPayload(formState));
       toast.success("City created.");
       setIsCreateOpen(false);
       resetForm();
@@ -88,6 +110,9 @@ const CityPage = () => {
     setFormState({
       name: row.name,
       descp: row.descp,
+      lat: row.lat === null ? "" : String(row.lat),
+      long: row.long === null ? "" : String(row.long),
+      imageUrl: row.imageUrl ?? "",
     });
     setFormError("");
     setIsEditOpen(true);
@@ -100,10 +125,7 @@ const CityPage = () => {
 
     setIsSubmitting(true);
     try {
-      await updateRow(activeRow.id, {
-        name: formState.name.trim(),
-        descp: formState.descp.trim(),
-      });
+      await updateRow(activeRow.id, toPayload(formState));
       toast.success("City updated.");
       setIsEditOpen(false);
       setActiveRow(null);
@@ -159,6 +181,7 @@ const CityPage = () => {
               <TableRow>
                 <TableHead className="w-[220px]">Name</TableHead>
                 <TableHead>Description</TableHead>
+                <TableHead>Coordinates</TableHead>
                 <TableHead className="pr-4 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -166,13 +189,13 @@ const CityPage = () => {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={3} className="h-24 text-center">
+                  <TableCell colSpan={4} className="h-24 text-center">
                     Loading cities...
                   </TableCell>
                 </TableRow>
               ) : rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={3} className="h-24 text-center">
+                  <TableCell colSpan={4} className="h-24 text-center">
                     No city records found.
                   </TableCell>
                 </TableRow>
@@ -182,6 +205,11 @@ const CityPage = () => {
                     <TableCell className="font-medium">{row.name}</TableCell>
                     <TableCell className="max-w-[560px] text-muted-foreground">
                       {row.descp}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                      {row.lat !== null && row.long !== null
+                        ? `${row.lat.toFixed(4)}, ${row.long.toFixed(4)}`
+                        : "Not set"}
                     </TableCell>
                     <TableCell className="pr-4">
                       <CrudRowActions
@@ -242,6 +270,26 @@ const CityPage = () => {
             placeholder="Enter city description"
           />
         </div>
+
+        <CoordinateFields
+          idPrefix="city-create"
+          lat={formState.lat}
+          long={formState.long}
+          name={formState.name}
+          onChange={(next) => setFormState((current) => ({ ...current, ...next }))}
+        />
+
+        <div className="grid gap-2">
+          <Label htmlFor="city-create-image">Cover image URL (optional)</Label>
+          <Input
+            id="city-create-image"
+            value={formState.imageUrl}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, imageUrl: event.target.value }))
+            }
+            placeholder="https://..."
+          />
+        </div>
       </EntityFormDialog>
 
       <EntityFormDialog
@@ -283,6 +331,26 @@ const CityPage = () => {
               setFormState((current) => ({ ...current, descp: event.target.value }))
             }
             placeholder="Enter city description"
+          />
+        </div>
+
+        <CoordinateFields
+          idPrefix="city-edit"
+          lat={formState.lat}
+          long={formState.long}
+          name={formState.name}
+          onChange={(next) => setFormState((current) => ({ ...current, ...next }))}
+        />
+
+        <div className="grid gap-2">
+          <Label htmlFor="city-edit-image">Cover image URL (optional)</Label>
+          <Input
+            id="city-edit-image"
+            value={formState.imageUrl}
+            onChange={(event) =>
+              setFormState((current) => ({ ...current, imageUrl: event.target.value }))
+            }
+            placeholder="https://..."
           />
         </div>
       </EntityFormDialog>

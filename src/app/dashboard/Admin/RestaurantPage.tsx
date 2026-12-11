@@ -39,6 +39,8 @@ import DeleteConfirmDialog from "./_components/DeleteConfirmDialog";
 import EntityFormDialog from "./_components/EntityFormDialog";
 import SearchableSelect from "./_components/SearchableSelect";
 import TagPicker from "./_components/TagPicker";
+import CoordinateFields from "./_components/CoordinateFields";
+import { coordinateError, toCoord } from "./_components/coordinates";
 import { useCrudResource } from "./_hooks/useCrudResource";
 
 type RestaurantFormState = {
@@ -49,6 +51,8 @@ type RestaurantFormState = {
   rating: string;
   openingHours: string;
   imageUrl: string;
+  lat: string;
+  long: string;
   suggestedFor: Tag[];
   notSuggestedFor: Tag[];
 };
@@ -61,6 +65,8 @@ const initialForm: RestaurantFormState = {
   rating: "",
   openingHours: "",
   imageUrl: "",
+  lat: "",
+  long: "",
   suggestedFor: [],
   notSuggestedFor: [],
 };
@@ -130,6 +136,12 @@ const RestaurantPage = () => {
       return false;
     }
 
+    const coordError = coordinateError(formState.lat, formState.long);
+    if (coordError) {
+      setFormError(coordError);
+      return false;
+    }
+
     setFormError("");
     return true;
   };
@@ -142,6 +154,8 @@ const RestaurantPage = () => {
     rating: Number(formState.rating),
     openingHours: formState.openingHours.trim(),
     imageUrl: formState.imageUrl.trim(),
+    lat: toCoord(formState.lat),
+    long: toCoord(formState.long),
     suggestedFor: formState.suggestedFor,
     notSuggestedFor: formState.notSuggestedFor,
   });
@@ -174,6 +188,8 @@ const RestaurantPage = () => {
       rating: String(row.rating),
       openingHours: row.openingHours,
       imageUrl: row.imageUrl,
+      lat: row.lat === null ? "" : String(row.lat),
+      long: row.long === null ? "" : String(row.long),
       suggestedFor: row.suggestedFor,
       notSuggestedFor: row.notSuggestedFor,
     });
@@ -327,6 +343,14 @@ const RestaurantPage = () => {
           />
         </div>
       </div>
+
+      <CoordinateFields
+        idPrefix={idPrefix}
+        lat={formState.lat}
+        long={formState.long}
+        name={formState.name}
+        onChange={(next) => setFormState((current) => ({ ...current, ...next }))}
+      />
 
       <TagPicker
         label="Suggested for"

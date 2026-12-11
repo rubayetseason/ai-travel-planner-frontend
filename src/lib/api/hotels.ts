@@ -8,6 +8,10 @@ export type HotelPayload = {
   name: string;
   category: HotelCategory;
   price: number;
+  description: string | null;
+  lat: number | null;
+  long: number | null;
+  imageUrl: string | null;
   suggestedFor: Tag[];
   notSuggestedFor: Tag[];
 };

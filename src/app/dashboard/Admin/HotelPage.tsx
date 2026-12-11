@@ -33,6 +33,9 @@ import DeleteConfirmDialog from "./_components/DeleteConfirmDialog";
 import EntityFormDialog from "./_components/EntityFormDialog";
 import SearchableSelect from "./_components/SearchableSelect";
 import TagPicker from "./_components/TagPicker";
+import CoordinateFields from "./_components/CoordinateFields";
+import { coordinateError, toCoord } from "./_components/coordinates";
+import { Textarea } from "@/components/ui/textarea";
 import { useCrudResource } from "./_hooks/useCrudResource";
 
 type HotelFormState = {
@@ -40,6 +43,10 @@ type HotelFormState = {
   name: string;
   category: HotelCategory;
   price: string;
+  description: string;
+  lat: string;
+  long: string;
+  imageUrl: string;
   suggestedFor: Tag[];
   notSuggestedFor: Tag[];
 };
@@ -49,6 +56,10 @@ const initialForm: HotelFormState = {
   name: "",
   category: hotelCategories[0],
   price: "",
+  description: "",
+  lat: "",
+  long: "",
+  imageUrl: "",
   suggestedFor: [],
   notSuggestedFor: [],
 };
@@ -108,6 +119,12 @@ const HotelPage = () => {
       return false;
     }
 
+    const coordError = coordinateError(formState.lat, formState.long);
+    if (coordError) {
+      setFormError(coordError);
+      return false;
+    }
+
     setFormError("");
     return true;
   };
@@ -117,6 +134,10 @@ const HotelPage = () => {
     name: formState.name.trim(),
     category: formState.category,
     price: Number(formState.price),
+    description: formState.description.trim() || null,
+    lat: toCoord(formState.lat),
+    long: toCoord(formState.long),
+    imageUrl: formState.imageUrl.trim() || null,
     suggestedFor: formState.suggestedFor,
     notSuggestedFor: formState.notSuggestedFor,
   });
@@ -146,6 +167,10 @@ const HotelPage = () => {
       name: row.name,
       category: row.category,
       price: String(row.price),
+      description: row.description ?? "",
+      lat: row.lat === null ? "" : String(row.lat),
+      long: row.long === null ? "" : String(row.long),
+      imageUrl: row.imageUrl ?? "",
       suggestedFor: row.suggestedFor,
       notSuggestedFor: row.notSuggestedFor,
     });
@@ -253,10 +278,42 @@ const HotelPage = () => {
             onChange={(event) =>
               setFormState((current) => ({ ...current, price: event.target.value }))
             }
-            placeholder="Price in USD"
+            placeholder="Price per night (BDT)"
           />
         </div>
       </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-description`}>Description (optional)</Label>
+        <Textarea
+          id={`${idPrefix}-description`}
+          value={formState.description}
+          onChange={(event) =>
+            setFormState((current) => ({ ...current, description: event.target.value }))
+          }
+          placeholder="Short description shown on the itinerary"
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor={`${idPrefix}-image`}>Image URL (optional)</Label>
+        <Input
+          id={`${idPrefix}-image`}
+          value={formState.imageUrl}
+          onChange={(event) =>
+            setFormState((current) => ({ ...current, imageUrl: event.target.value }))
+          }
+          placeholder="https://..."
+        />
+      </div>
+
+      <CoordinateFields
+        idPrefix={idPrefix}
+        lat={formState.lat}
+        long={formState.long}
+        name={formState.name}
+        onChange={(next) => setFormState((current) => ({ ...current, ...next }))}
+      />
 
       <TagPicker
         label="Suggested for"
@@ -330,7 +387,7 @@ const HotelPage = () => {
                     <TableCell>
                       <Badge variant="secondary">{row.category}</Badge>
                     </TableCell>
-                    <TableCell>${row.price}</TableCell>
+                    <TableCell>৳{row.price}</TableCell>
                     <TableCell className="max-w-[220px]">
                       <div className="flex flex-wrap gap-1">
                         {row.suggestedFor.map((tag) => (

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 
 import type {
   ItineraryEvent,
   ItineraryRequestPayload,
   SlotMeta,
+  SlotPayload,
   SlotState,
   StreamStatus,
   TravelLeg,
@@ -20,6 +21,8 @@ export interface UseItineraryStreamResult {
   status: StreamStatus;
   error: string | null;
   travelLeg: TravelLeg | null;
+  /** Swap a booked slot's payload locally (after a "Change" request). */
+  replaceSlotPayload: (slotId: string, payload: SlotPayload) => void;
 }
 
 /**
@@ -184,5 +187,13 @@ export function useItineraryStream(
     };
   }, [payload]);
 
-  return { order, slots, narration, status, error, travelLeg };
+  const replaceSlotPayload = useCallback((slotId: string, payload: SlotPayload) => {
+    setSlots((current) =>
+      current[slotId]
+        ? { ...current, [slotId]: { ...current[slotId], status: "success", reason: undefined, payload } }
+        : current
+    );
+  }, []);
+
+  return { order, slots, narration, status, error, travelLeg, replaceSlotPayload };
 }

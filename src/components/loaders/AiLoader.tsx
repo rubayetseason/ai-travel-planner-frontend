@@ -32,7 +32,7 @@ const AiLoader = () => {
   }, []);
 
   return (
-    <div className="fixed top-0 left-0 z-50 flex h-dvh w-dvw items-center justify-center bg-black px-4 text-white font-raleway">
+    <div className="fixed top-0 left-0 z-50 flex h-dvh w-dvw items-center justify-center bg-linear-to-br from-[#f6f4ef] via-white to-sky-50 px-4 text-slate-800 font-raleway">
       <div className="flex max-w-xl flex-col items-center gap-6 text-center sm:flex-row sm:gap-8 sm:text-left">
         <div className="spinner">
           <div></div>
@@ -45,7 +45,7 @@ const AiLoader = () => {
 
         <h1
           key={index}
-          className="max-w-sm text-base font-semibold text-transparent bg-clip-text bg-linear-to-r from-gray-400 via-gray-200 to-gray-500 animate-fade-in-out sm:text-xl lg:text-3xl"
+          className="max-w-sm text-base font-semibold text-transparent bg-clip-text bg-linear-to-r from-teal-600 via-sky-600 to-indigo-600 animate-fade-in-out sm:text-xl lg:text-3xl"
         >
           {messages[index]}
         </h1>

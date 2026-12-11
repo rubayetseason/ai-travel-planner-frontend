@@ -9,7 +9,7 @@ import { routesList } from "@/constants/routeList";
 
 const Home = () => {
   return (
-    <div className="min-h-screen overflow-x-hidden bg-black">
+    <div className="min-h-screen overflow-x-hidden bg-[#f6f4ef]">
       <div className="relative min-h-screen">
         <div className="hidden md:block">
           <CarouselPC></CarouselPC>
@@ -22,7 +22,7 @@ const Home = () => {
           <Searchbox></Searchbox>
         </div>
 
-        <div className="bg-white/65 absolute top-4 right-4 z-20 rounded-[30px]">
+        <div className="bg-white/85 shadow-sm backdrop-blur absolute top-4 right-4 z-20 rounded-[30px]">
           <Link to={routesList.dashboard}>
             <Button variant="ghost">
               <User /> Admin
