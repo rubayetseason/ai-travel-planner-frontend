@@ -42,7 +42,7 @@ const CarouselPC = () => {
   return (
     <Carousel
       opts={{ loop: true }}
-      plugins={[Autoplay({ delay: 15 * 1000 }), Fade()]}
+      plugins={[Autoplay({ delay: 5 * 1000 }), Fade()]}
     >
       <CarouselContent>
         {carouselSlides.map((slide, index) => (
@@ -52,7 +52,6 @@ const CarouselPC = () => {
               alt={slide.alt}
               className="h-screen w-full object-cover brightness-[.85]"
             />
-
             <div className="pointer-events-none absolute inset-0 z-10 flex items-start bg-linear-to-b from-black/45 via-transparent to-black/25">
               <div className="mx-auto mt-14 flex w-full max-w-7xl flex-col gap-4 px-4 sm:px-8 lg:mt-20 lg:flex-row lg:items-start lg:justify-between lg:px-12">
                 <h1 className="max-w-2xl text-3xl text-white font-comforter drop-shadow-lg sm:text-4xl lg:text-5xl xl:text-6xl">

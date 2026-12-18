@@ -3,8 +3,9 @@ import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { format } from "date-fns";
-import { Sparkles } from "lucide-react";
+import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
+import type { DateRange } from "react-day-picker";
+import { CalendarDays, Minus, Plus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,8 @@ import {
   FormItem,
   FormMessage,
 } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -106,9 +108,16 @@ const Searchbox = () => {
       budget: undefined,
       adults: 1,
       infants: 0,
-      startDate: format(new Date(), "yyyy-MM-dd"),
+      startDate: "",
     },
   });
+
+  useEffect(() => {
+    const dhaka = cities.find((c) => c.name === "Dhaka");
+    const cox = cities.find((c) => c.name === "Cox's Bazar");
+    if (!form.getValues("startCityId") && dhaka) form.setValue("startCityId", dhaka.id);
+    if (!form.getValues("destinationCityId") && cox) form.setValue("destinationCityId", cox.id);
+  }, [cities, form]);
 
   function onSubmit(values: SearchFormValues) {
     const startCity = cityMap.get(values.startCityId);
@@ -128,250 +137,155 @@ const Searchbox = () => {
     navigate(routesList.searchResult, { state });
   }
 
+  const [range, setRange] = useState<DateRange | undefined>();
+  const [open, setOpen] = useState(false);
+  const today = new Date(new Date().setHours(0, 0, 0, 0));
+
+  function pickRange(r: DateRange | undefined) {
+    setRange(r);
+    if (!r?.from) return;
+    const to = r.to ?? r.from;
+    form.setValue("startDate", format(r.from, "yyyy-MM-dd"), { shouldValidate: true });
+    form.setValue("days", differenceInCalendarDays(to, r.from) + 1, { shouldValidate: true });
+    if (r.to && r.to > r.from) setOpen(false);
+  }
+
+  const startDate = form.watch("startDate");
+  const days = form.watch("days");
+  const rangeLabel = range?.from
+    ? `${format(parseISO(startDate), "dd MMM")} - ${format(addDays(parseISO(startDate), days - 1), "dd MMM yyyy")} (${days} day${days > 1 ? "s" : ""})`
+    : "Select dates";
+
+  const lbl = "text-[11px] font-semibold uppercase tracking-wide text-white drop-shadow";
+  const ctl = "h-11! w-full rounded-lg border-white/50 bg-white/85 text-base! text-slate-900 shadow-none outline-none focus-visible:ring-2 focus-visible:ring-orange-400/60";
+  const err = "text-xs font-semibold text-rose-200";
+
+  const citySelect = (name: "startCityId" | "destinationCityId", label: string, ph: string) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem className="gap-1">
+          <label className={lbl}>{label}</label>
+          <Select onValueChange={field.onChange} value={field.value}>
+            <FormControl>
+              <SelectTrigger className={ctl}>
+                <SelectValue placeholder={ph} />
+              </SelectTrigger>
+            </FormControl>
+            <SelectContent>
+              {cities.map((city) => (
+                <SelectItem key={`${name}-${city.id}`} value={city.id}>
+                  {city.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FormMessage className={err} />
+        </FormItem>
+      )}
+    />
+  );
+
+  const enumSelect = (
+    name: "reason" | "budget",
+    label: string,
+    ph: string,
+    options: { label: string; value: string }[],
+  ) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem className="gap-1">
+          <label className={lbl}>{label}</label>
+          <Select onValueChange={field.onChange} value={field.value}>
+            <FormControl>
+              <SelectTrigger className={ctl}>
+                <SelectValue placeholder={ph} />
+              </SelectTrigger>
+            </FormControl>
+            <SelectContent>
+              {options.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FormMessage className={err} />
+        </FormItem>
+      )}
+    />
+  );
+
+  const stepper = (name: "adults" | "infants", label: string, min: number) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem className="gap-1">
+          <label className={lbl}>{label}</label>
+          <div className="flex h-11 items-center justify-between rounded-lg border border-white/50 bg-white/85 px-1">
+            <Button type="button" variant="ghost" size="icon" className="size-8 text-slate-700"
+              onClick={() => field.onChange(Math.max(min, field.value - 1))}>
+              <Minus className="size-4" />
+            </Button>
+            <span className="text-xl font-bold text-slate-900">{field.value}</span>
+            <Button type="button" variant="ghost" size="icon" className="size-8 text-slate-700"
+              onClick={() => field.onChange(field.value + 1)}>
+              <Plus className="size-4" />
+            </Button>
+          </div>
+          <FormMessage className={err} />
+        </FormItem>
+      )}
+    />
+  );
+
   return (
-    <div className="z-10 w-full max-w-7xl font-raleway">
-      <h1 className="mb-6 text-center text-2xl font-bold text-white drop-shadow-lg sm:mb-8 sm:text-4xl lg:text-5xl">
-        How may I help you today?
-      </h1>
-
-      <div className="w-full rounded-2xl border border-white/60 bg-white/80 shadow-2xl shadow-black/20 backdrop-blur-xl sm:rounded-3xl">
+    <div className="w-full max-w-5xl font-raleway">
+      <div className="rounded-2xl border border-white/40 bg-white/20 p-4 shadow-2xl shadow-black/30 backdrop-blur-xl sm:p-5">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="p-4 sm:p-6 lg:p-8">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <FormField
-                control={form.control}
-                name="startCityId"
-                render={({ field }) => (
-                  <FormItem className="w-full">
-                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
-                      From
-                    </label>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50">
-                          <SelectValue placeholder="Start from" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {cities.map((city) => (
-                          <SelectItem key={`from-${city.id}`} value={city.id}>
-                            {city.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage className="font-semibold text-rose-600" />
-                  </FormItem>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1.4fr]">
+              {citySelect("startCityId", "From", "Start from")}
+              {citySelect("destinationCityId", "To", "Going to")}
+              <div className="col-span-2 space-y-1 lg:col-span-1">
+                <label className={lbl}>Dates</label>
+                <Popover open={open} onOpenChange={setOpen}>
+                  <PopoverTrigger asChild>
+                    <button type="button" className={`${ctl} flex items-center gap-2 border px-3 text-left`}>
+                      <CalendarDays className="size-4 shrink-0 text-slate-600" />
+                      <span className="truncate">{rangeLabel}</span>
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="range"
+                      numberOfMonths={2}
+                      selected={range}
+                      onSelect={pickRange}
+                      disabled={[{ before: today }, ...(range?.from && !range.to ? [{ after: addDays(range.from, 29) }] : [])]}
+                    />
+                  </PopoverContent>
+                </Popover>
+                {(form.formState.errors.startDate || form.formState.errors.days) && (
+                  <p className={err}>{form.formState.errors.startDate?.message ?? form.formState.errors.days?.message}</p>
                 )}
-              />
-
-              <FormField
-                control={form.control}
-                name="destinationCityId"
-                render={({ field }) => (
-                  <FormItem className="w-full">
-                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
-                      To
-                    </label>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50">
-                          <SelectValue placeholder="Going to" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {cities.map((city) => (
-                          <SelectItem key={`to-${city.id}`} value={city.id}>
-                            {city.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage className="font-semibold text-rose-600" />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="days"
-                render={({ field }) => (
-                  <FormItem className="w-full">
-                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
-                      Days
-                    </label>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={30}
-                        className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50"
-                        value={field.value}
-                        onChange={(event) => field.onChange(Number(event.target.value))}
-                      />
-                    </FormControl>
-                    <FormMessage className="font-semibold text-rose-600" />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="startDate"
-                render={({ field }) => (
-                  <FormItem className="w-full">
-                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
-                      Start date
-                    </label>
-                    <FormControl>
-                      <Input
-                        type="date"
-                        min={format(new Date(), "yyyy-MM-dd")}
-                        className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage className="font-semibold text-rose-600" />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="reason"
-                render={({ field }) => (
-                  <FormItem className="w-full">
-                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
-                      Reason
-                    </label>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50">
-                          <SelectValue placeholder="Traveling for" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {reasonOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage className="font-semibold text-rose-600" />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="budget"
-                render={({ field }) => (
-                  <FormItem className="w-full">
-                    <label className="m-0 p-0 text-base font-semibold text-slate-800">
-                      Budget
-                    </label>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger className="h-14! w-full rounded-xl border-slate-200 bg-white text-base! text-slate-900 shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50">
-                          <SelectValue placeholder="Select budget" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {budgetOptions.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage className="font-semibold text-rose-600" />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="adults"
-                render={({ field }) => (
-                  <FormItem className="w-full">
-                    <p className="text-base font-semibold text-slate-800">Adults</p>
-                    <div className="flex h-14 items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => field.onChange(Math.max(1, field.value - 1))}
-                        className="h-full rounded-none px-5 text-xl text-slate-700 hover:bg-teal-50"
-                      >
-                        -
-                      </Button>
-
-                      <Input
-                        readOnly
-                        type="number"
-                        className="h-full rounded-none border-y-0 border-x text-center text-lg! font-semibold shadow-none focus-visible:ring-0"
-                        value={field.value}
-                      />
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => field.onChange(field.value + 1)}
-                        className="h-full rounded-none px-5 text-xl text-slate-700 hover:bg-teal-50"
-                      >
-                        +
-                      </Button>
-                    </div>
-                    <FormMessage className="font-semibold text-rose-600" />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="infants"
-                render={({ field }) => (
-                  <FormItem className="w-full">
-                    <p className="text-base font-semibold text-slate-800">Infants</p>
-                    <div className="flex h-14 items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => field.onChange(Math.max(0, field.value - 1))}
-                        className="h-full rounded-none px-5 text-xl text-slate-700 hover:bg-teal-50"
-                      >
-                        -
-                      </Button>
-
-                      <Input
-                        readOnly
-                        type="number"
-                        className="h-full rounded-none border-y-0 border-x text-center text-lg! font-semibold shadow-none focus-visible:ring-0"
-                        value={field.value}
-                      />
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => field.onChange(field.value + 1)}
-                        className="h-full rounded-none px-5 text-xl text-slate-700 hover:bg-teal-50"
-                      >
-                        +
-                      </Button>
-                    </div>
-                    <FormMessage className="font-semibold text-rose-600" />
-                  </FormItem>
-                )}
-              />
+              </div>
             </div>
 
-            <div className="pt-6 text-center">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] lg:items-end">
+              {enumSelect("reason", "Reason", "Traveling for", reasonOptions)}
+              {enumSelect("budget", "Budget", "Select budget", budgetOptions)}
+              {stepper("adults", "Adults", 1)}
+              {stepper("infants", "Infants", 0)}
               <Button
                 type="submit"
-                className="h-14 w-full rounded-full bg-gradient-animate px-10 text-lg font-semibold sm:w-auto"
-                size="lg"
+                className="col-span-2 h-11 rounded-lg bg-gradient-animate px-8 text-base font-semibold lg:col-span-1"
               >
-                <Sparkles className="mr-2" />
+                <Sparkles className="mr-2 size-4" />
                 Generate Plan
               </Button>
             </div>

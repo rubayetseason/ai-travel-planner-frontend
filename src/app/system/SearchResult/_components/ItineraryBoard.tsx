@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -91,8 +91,8 @@ const SlotCard = ({ meta, slot, cityName, onChange }: SlotCardProps) => {
           category={meta.category}
           className="size-full transition-transform duration-700 group-hover:scale-105"
         />
-        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-700 shadow-sm backdrop-blur">
-          <CategoryIcon className="size-3" /> {label}
+        <span className="absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-slate-700 shadow-sm backdrop-blur">
+          <CategoryIcon className="size-4" /> {label}
         </span>
       </div>
 
@@ -177,6 +177,30 @@ const SlotCard = ({ meta, slot, cityName, onChange }: SlotCardProps) => {
   );
 };
 
+const AGENT_MESSAGES = [
+  "Finding your perfect hotel...",
+  "Choosing a delicious place to dine...",
+  "Handpicking attractions that match your vibe...",
+  "Checking the weather for your travel dates...",
+  "Balancing your days with time to rest...",
+  "Comparing prices to fit your budget...",
+  "Mapping out the smoothest routes...",
+  "Adding the finishing touches...",
+];
+
+const RotatingMessage = () => {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((n) => (n + 1) % AGENT_MESSAGES.length), 4500);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <p key={i} className="animate-fade-in-out mt-3 text-sm italic text-slate-500">
+      {AGENT_MESSAGES[i]}
+    </p>
+  );
+};
+
 const RestRow = ({ done }: { done: boolean }) => (
   <div className="flex items-center gap-3 rounded-2xl bg-indigo-50/70 px-4 py-3 text-sm font-medium text-indigo-700">
     <Moon className="size-4" /> Rest at the hotel
@@ -192,7 +216,7 @@ type ItineraryBoardProps = {
 };
 
 const ItineraryBoard = ({ stream, trip, weather, onRetry }: ItineraryBoardProps) => {
-  const { order, slots, narration, status, error, travelLeg, replaceSlotPayload } = stream;
+  const { order, slots, status, error, travelLeg, replaceSlotPayload } = stream;
   const { payload: request, startCityName, destinationCityName } = trip;
 
   const dayGroups = useMemo(() => groupSlotsByDay(order), [order]);
@@ -205,7 +229,22 @@ const ItineraryBoard = ({ stream, trip, weather, onRetry }: ItineraryBoardProps)
   const bookable = order.filter((s) => s.category !== "travel" && s.category !== "rest");
   const booked = bookable.filter((s) => slots[s.slotId]?.status === "success").length;
   const progress = bookable.length ? Math.round((booked / bookable.length) * 100) : 0;
-  const latestNarration = narration[narration.length - 1];
+
+  // Auto-follow: the section holding the first unfinished slot is the "current"
+  // one. When it moves on (day N done -> day N+1), smooth-scroll to it.
+  const currentSection = useMemo(() => {
+    const next = bookable.find((s) => slots[s.slotId]?.status !== "success");
+    if (!next) return null;
+    return next.slotId === "hotel" ? "hotel" : `day-${parseSlotId(next.slotId)?.day}`;
+  }, [bookable, slots]);
+  const lastScrolled = useRef<string | null>(null);
+  useEffect(() => {
+    if (status === "complete" || !currentSection || currentSection === lastScrolled.current) return;
+    const first = lastScrolled.current === null;
+    lastScrolled.current = currentSection;
+    if (first && currentSection === "hotel") return; // already at the top
+    document.getElementById(`section-${currentSection}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [currentSection, status]);
 
   const changeSlot = (meta: SlotMeta) => async (text: string) => {
     if (!isChangeable(meta.category)) return;
@@ -248,7 +287,7 @@ const ItineraryBoard = ({ stream, trip, weather, onRetry }: ItineraryBoardProps)
   return (
     <div className="space-y-8">
       {/* Live status */}
-      <div className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5">
+      <div className="sticky top-3 z-20 rounded-3xl bg-white/95 p-5 shadow-md ring-1 ring-black/5 backdrop-blur">
         <div className="flex items-center justify-between gap-3">
           <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
             {status === "complete" ? (
@@ -269,11 +308,7 @@ const ItineraryBoard = ({ stream, trip, weather, onRetry }: ItineraryBoardProps)
             style={{ width: `${progress}%` }}
           />
         </div>
-        {latestNarration && status !== "complete" && (
-          <p key={narration.length} className="animate-fade-in-out mt-3 text-sm italic text-slate-500">
-            “{latestNarration}”
-          </p>
-        )}
+        {status !== "complete" && <RotatingMessage />}
       </div>
 
       {/* Getting there + stay */}
@@ -310,7 +345,7 @@ const ItineraryBoard = ({ stream, trip, weather, onRetry }: ItineraryBoardProps)
       {sortedDays.map((day) => {
         const dayWeather = weatherByDay.get(day);
         return (
-          <article key={day} className="rounded-3xl bg-white/70 p-5 shadow-sm ring-1 ring-black/5 sm:p-7">
+          <article key={day} id={`section-day-${day}`} className="scroll-mt-36 rounded-3xl border border-[#e3ddcf] bg-[#ece7dc]/70 p-5 sm:p-7">
             <header className="mb-5 flex flex-wrap items-center gap-3">
               <span className="grid size-12 place-items-center rounded-2xl bg-linear-to-br from-teal-400 to-emerald-500 text-lg font-bold text-white shadow-sm">
                 {day}

@@ -74,7 +74,7 @@ const ItineraryRun = ({ locationState, onRetry }: ItineraryRunProps) => {
   ];
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#f6f4ef] font-raleway text-slate-800">
+    <div className="min-h-screen overflow-x-clip bg-[#f6f4ef] font-raleway text-slate-800">
       <div className="print:hidden">
         {stream.status === "connecting" && <AiLoader />}
 
@@ -132,7 +132,7 @@ const ItineraryRun = ({ locationState, onRetry }: ItineraryRunProps) => {
             )}
           </div>
 
-          <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+          <aside className="space-y-4 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
             <WeatherPanel weather={weather} loading={weatherLoading} error={weatherError} />
 
             <div className="space-y-2 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5">

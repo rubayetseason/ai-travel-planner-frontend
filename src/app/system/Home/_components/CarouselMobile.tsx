@@ -29,7 +29,7 @@ const CarouselMobile = () => {
   return (
     <Carousel
       opts={{ loop: true }}
-      plugins={[Autoplay({ delay: 15 * 1000 }), Fade()]}
+      plugins={[Autoplay({ delay: 5 * 1000 }), Fade()]}
     >
       <CarouselContent>
         {carouselSlides.map((slide, index) => (
@@ -39,7 +39,6 @@ const CarouselMobile = () => {
               alt={slide.alt}
               className="h-screen w-full object-cover brightness-[.8]"
             />
-
             <div className="absolute inset-x-0 top-20 z-10 px-5">
               <h1 className="text-3xl text-center text-white font-comforter drop-shadow-lg">
                 {slide.title}
